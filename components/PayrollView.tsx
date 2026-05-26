@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Plus, Trash2, X, Receipt, AlertCircle } from "lucide-react";
-import { supabase } from "@/lib/supabase";
+import { Plus, Trash2, X, Receipt, AlertCircle, Search } from "lucide-react";
+import { createSupabaseBrowserClient } from "@/lib/supabase";
 import type { Client, FxRate, TimeEntry, Worker } from "@/lib/types";
 import { Button } from "./ui/Button";
 import { Input, Label, Select } from "./ui/Input";
@@ -12,7 +12,9 @@ import { FxRateInput } from "./FxRateInput";
 import { fmtHours, fmtNgn, fmtUsd, getMonday } from "@/lib/utils";
 import { buildPayrollRows, summarizeWeek } from "@/lib/calculations";
 
-export function PayrollView() {
+export function PayrollView({ role }: { role?: string }) {
+  const hideFinancials = role === "worker_admin";
+  const supabase = useMemo(() => createSupabaseBrowserClient(), []);
   const [week, setWeek] = useState<string>(getMonday());
   const [workers, setWorkers] = useState<Worker[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
@@ -68,6 +70,17 @@ export function PayrollView() {
 
   const summary = useMemo(() => summarizeWeek(rows), [rows]);
 
+  const [workerFilter, setWorkerFilter] = useState<string[]>([]); // empty = show all
+  const [clientFilter, setClientFilter] = useState<string[]>([]); // empty = show all
+
+  const filteredRows = useMemo(() => {
+    return rows.filter(r => {
+      if (workerFilter.length > 0 && !workerFilter.includes(r.worker.id)) return false;
+      if (clientFilter.length > 0 && !clientFilter.includes(r.client.id)) return false;
+      return true;
+    });
+  }, [rows, workerFilter, clientFilter]);
+
   async function saveFxRate(newRate: number) {
     setSavingFx(true);
     if (fx) {
@@ -95,17 +108,20 @@ export function PayrollView() {
       return;
     }
     const hours = parseFloat(newEntry.hours) || 0;
+    const selectedWorker = workers.find((w) => w.id === newEntry.worker_id);
+    const selectedClient = clients.find((c) => c.id === newEntry.client_id);
     const payload = {
       worker_id: newEntry.worker_id,
       client_id: newEntry.client_id,
       week_starting: week,
+      work_date: week,
       hours,
       worker_rate_override: newEntry.worker_rate_override
         ? parseFloat(newEntry.worker_rate_override)
-        : null,
+        : selectedWorker?.default_rate_usd ?? null,
       client_rate_override: newEntry.client_rate_override
         ? parseFloat(newEntry.client_rate_override)
-        : null,
+        : selectedClient?.default_client_rate_usd ?? null,
       notes: newEntry.notes.trim() || null,
     };
     const { data, error } = await supabase
@@ -118,7 +134,7 @@ export function PayrollView() {
       // Likely a unique-constraint violation: same worker+client+week already exists.
       if (error.code === "23505") {
         setError(
-          "That worker already has an entry for that client this week. Edit the existing row's hours instead."
+          "That worker already has an entry for that client on that date. Edit the existing row's hours instead."
         );
       } else {
         setError(error.message);
@@ -181,12 +197,12 @@ export function PayrollView() {
       </Card>
 
       {/* Summary cards */}
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+      <div className={`grid grid-cols-2 gap-3 ${hideFinancials ? "md:grid-cols-3" : "md:grid-cols-5"}`}>
         <StatCard label="Total hours" value={fmtHours(summary.totalHours)} />
-        <StatCard label="Revenue (USD)" value={fmtUsd(summary.totalRevenueUsd)} accent="green" />
+        {!hideFinancials && <StatCard label="Revenue (USD)" value={fmtUsd(summary.totalRevenueUsd)} accent="green" />}
         <StatCard label="Wages (USD)" value={fmtUsd(summary.totalWagesUsd)} accent="brand" />
         <StatCard label="Wages (NGN)" value={fmtNgn(summary.totalWagesNgn)} accent="brand" />
-        <StatCard label="Margin (USD)" value={fmtUsd(summary.totalMarginUsd)} accent={summary.totalMarginUsd >= 0 ? "green" : "red"} />
+        {!hideFinancials && <StatCard label="Margin (USD)" value={fmtUsd(summary.totalMarginUsd)} accent={summary.totalMarginUsd >= 0 ? "green" : "red"} />}
       </div>
 
       {error ? (
@@ -296,20 +312,22 @@ export function PayrollView() {
                     placeholder="Leave blank to use default"
                   />
                 </div>
-                <div>
-                  <Label htmlFor="ne-cr">Client rate override (optional)</Label>
-                  <Input
-                    id="ne-cr"
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    value={newEntry.client_rate_override}
-                    onChange={(e) =>
-                      setNewEntry({ ...newEntry, client_rate_override: e.target.value })
-                    }
-                    placeholder="Leave blank to use default"
-                  />
-                </div>
+                {!hideFinancials && (
+                  <div>
+                    <Label htmlFor="ne-cr">Client rate override (optional)</Label>
+                    <Input
+                      id="ne-cr"
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={newEntry.client_rate_override}
+                      onChange={(e) =>
+                        setNewEntry({ ...newEntry, client_rate_override: e.target.value })
+                      }
+                      placeholder="Leave blank to use default"
+                    />
+                  </div>
+                )}
                 <div>
                   <Label htmlFor="ne-notes">Notes</Label>
                   <Input
@@ -332,6 +350,65 @@ export function PayrollView() {
             </Card>
           ) : null}
 
+          {rows.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              {/* Worker filter */}
+              <div className="flex items-center gap-1.5">
+                <span className="text-xs text-neutral-500 font-medium">Worker:</span>
+                <div className="flex flex-wrap gap-1">
+                  {workers.map(w => (
+                    <button
+                      key={w.id}
+                      onClick={() => setWorkerFilter(prev =>
+                        prev.includes(w.id) ? prev.filter(id => id !== w.id) : [...prev, w.id]
+                      )}
+                      className={`rounded-full px-2.5 py-0.5 text-xs font-medium transition-colors border ${
+                        workerFilter.includes(w.id)
+                          ? "bg-brand-600 text-white border-brand-600"
+                          : "bg-white text-neutral-600 border-neutral-200 hover:border-brand-400"
+                      }`}
+                    >
+                      {w.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {/* Client filter */}
+              <div className="flex items-center gap-1.5">
+                <span className="text-xs text-neutral-500 font-medium">Client:</span>
+                <div className="flex flex-wrap gap-1">
+                  {clients.map(c => (
+                    <button
+                      key={c.id}
+                      onClick={() => setClientFilter(prev =>
+                        prev.includes(c.id) ? prev.filter(id => id !== c.id) : [...prev, c.id]
+                      )}
+                      className={`rounded-full px-2.5 py-0.5 text-xs font-medium transition-colors border ${
+                        clientFilter.includes(c.id)
+                          ? "bg-emerald-600 text-white border-emerald-600"
+                          : "bg-white text-neutral-600 border-neutral-200 hover:border-emerald-400"
+                      }`}
+                    >
+                      {c.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {/* Clear + count */}
+              {(workerFilter.length > 0 || clientFilter.length > 0) && (
+                <button
+                  onClick={() => { setWorkerFilter([]); setClientFilter([]); }}
+                  className="ml-auto text-xs text-brand-600 hover:text-brand-800"
+                >
+                  Clear filters
+                </button>
+              )}
+              <span className={`text-xs text-neutral-400 ${workerFilter.length === 0 && clientFilter.length === 0 ? "ml-auto" : ""}`}>
+                {filteredRows.length} of {rows.length} entries
+              </span>
+            </div>
+          )}
+
           {/* Entries table */}
           {loading ? (
             <div className="text-sm text-neutral-500">Loading…</div>
@@ -351,16 +428,16 @@ export function PayrollView() {
                     <th className="px-3 py-2 text-left font-medium">Client</th>
                     <th className="px-3 py-2 text-right font-medium">Hours</th>
                     <th className="px-3 py-2 text-right font-medium">Worker rate</th>
-                    <th className="px-3 py-2 text-right font-medium">Client rate</th>
+                    {!hideFinancials && <th className="px-3 py-2 text-right font-medium">Client rate</th>}
                     <th className="px-3 py-2 text-right font-medium">Wage (USD)</th>
                     <th className="px-3 py-2 text-right font-medium">Wage (NGN)</th>
-                    <th className="px-3 py-2 text-right font-medium">Revenue</th>
-                    <th className="px-3 py-2 text-right font-medium">Margin</th>
+                    {!hideFinancials && <th className="px-3 py-2 text-right font-medium">Revenue</th>}
+                    {!hideFinancials && <th className="px-3 py-2 text-right font-medium">Margin</th>}
                     <th className="px-3 py-2"></th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-neutral-100">
-                  {rows.map((r) => (
+                  {filteredRows.map((r) => (
                     <tr key={r.entry.id}>
                       <td className="px-3 py-2 font-medium">{r.worker.name}</td>
                       <td className="px-3 py-2 text-neutral-700">{r.client.name}</td>
@@ -392,36 +469,42 @@ export function PayrollView() {
                           }}
                         />
                       </td>
-                      <td className="px-3 py-2 text-right">
-                        <input
-                          type="number"
-                          step="0.01"
-                          min="0"
-                          className="w-20 rounded border border-neutral-200 px-2 py-1 text-right text-sm tabular-nums focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
-                          value={r.entry.client_rate_override ?? r.client.default_client_rate_usd}
-                          onChange={(e) => {
-                            const v = parseFloat(e.target.value) || 0;
-                            updateEntryLocal(r.entry.id, { client_rate_override: v });
-                            scheduleEntrySave(r.entry.id, { client_rate_override: v });
-                          }}
-                        />
-                      </td>
+                      {!hideFinancials && (
+                        <td className="px-3 py-2 text-right">
+                          <input
+                            type="number"
+                            step="0.01"
+                            min="0"
+                            className="w-20 rounded border border-neutral-200 px-2 py-1 text-right text-sm tabular-nums focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
+                            value={r.entry.client_rate_override ?? r.client.default_client_rate_usd}
+                            onChange={(e) => {
+                              const v = parseFloat(e.target.value) || 0;
+                              updateEntryLocal(r.entry.id, { client_rate_override: v });
+                              scheduleEntrySave(r.entry.id, { client_rate_override: v });
+                            }}
+                          />
+                        </td>
+                      )}
                       <td className="px-3 py-2 text-right tabular-nums font-medium text-brand-700">
                         {fmtUsd(r.worker_wage_usd)}
                       </td>
                       <td className="px-3 py-2 text-right tabular-nums text-neutral-600">
                         {fxRate > 0 ? fmtNgn(r.worker_wage_ngn) : "—"}
                       </td>
-                      <td className="px-3 py-2 text-right tabular-nums text-emerald-700">
-                        {fmtUsd(r.client_revenue_usd)}
-                      </td>
-                      <td
-                        className={`px-3 py-2 text-right tabular-nums font-medium ${
-                          r.margin_usd >= 0 ? "text-emerald-700" : "text-red-600"
-                        }`}
-                      >
-                        {fmtUsd(r.margin_usd)}
-                      </td>
+                      {!hideFinancials && (
+                        <td className="px-3 py-2 text-right tabular-nums text-emerald-700">
+                          {fmtUsd(r.client_revenue_usd)}
+                        </td>
+                      )}
+                      {!hideFinancials && (
+                        <td
+                          className={`px-3 py-2 text-right tabular-nums font-medium ${
+                            r.margin_usd >= 0 ? "text-emerald-700" : "text-red-600"
+                          }`}
+                        >
+                          {fmtUsd(r.margin_usd)}
+                        </td>
+                      )}
                       <td className="px-3 py-2 text-right">
                         <Button
                           variant="ghost"
@@ -435,32 +518,45 @@ export function PayrollView() {
                   ))}
                 </tbody>
                 <tfoot className="bg-neutral-50 text-xs font-semibold uppercase tracking-wide text-neutral-700">
-                  <tr>
-                    <td className="px-3 py-2" colSpan={2}>
-                      Totals
-                    </td>
-                    <td className="px-3 py-2 text-right tabular-nums">
-                      {fmtHours(summary.totalHours)}
-                    </td>
-                    <td className="px-3 py-2" colSpan={2}></td>
-                    <td className="px-3 py-2 text-right tabular-nums text-brand-700">
-                      {fmtUsd(summary.totalWagesUsd)}
-                    </td>
-                    <td className="px-3 py-2 text-right tabular-nums">
-                      {fxRate > 0 ? fmtNgn(summary.totalWagesNgn) : "—"}
-                    </td>
-                    <td className="px-3 py-2 text-right tabular-nums text-emerald-700">
-                      {fmtUsd(summary.totalRevenueUsd)}
-                    </td>
-                    <td
-                      className={`px-3 py-2 text-right tabular-nums ${
-                        summary.totalMarginUsd >= 0 ? "text-emerald-700" : "text-red-600"
-                      }`}
-                    >
-                      {fmtUsd(summary.totalMarginUsd)}
-                    </td>
-                    <td></td>
-                  </tr>
+                  {(() => {
+                    const filteredHours = filteredRows.reduce((s, r) => s + r.entry.hours, 0);
+                    const filteredWagesUsd = filteredRows.reduce((s, r) => s + r.worker_wage_usd, 0);
+                    const filteredWagesNgn = filteredRows.reduce((s, r) => s + r.worker_wage_ngn, 0);
+                    const filteredRevenueUsd = filteredRows.reduce((s, r) => s + r.client_revenue_usd, 0);
+                    const filteredMarginUsd = filteredRows.reduce((s, r) => s + r.margin_usd, 0);
+                    return (
+                      <tr>
+                        <td className="px-3 py-2" colSpan={2}>
+                          Totals
+                        </td>
+                        <td className="px-3 py-2 text-right tabular-nums">
+                          {fmtHours(filteredHours)}
+                        </td>
+                        <td className="px-3 py-2" colSpan={hideFinancials ? 1 : 2}></td>
+                        <td className="px-3 py-2 text-right tabular-nums text-brand-700">
+                          {fmtUsd(filteredWagesUsd)}
+                        </td>
+                        <td className="px-3 py-2 text-right tabular-nums">
+                          {fxRate > 0 ? fmtNgn(filteredWagesNgn) : "—"}
+                        </td>
+                        {!hideFinancials && (
+                          <td className="px-3 py-2 text-right tabular-nums text-emerald-700">
+                            {fmtUsd(filteredRevenueUsd)}
+                          </td>
+                        )}
+                        {!hideFinancials && (
+                          <td
+                            className={`px-3 py-2 text-right tabular-nums ${
+                              filteredMarginUsd >= 0 ? "text-emerald-700" : "text-red-600"
+                            }`}
+                          >
+                            {fmtUsd(filteredMarginUsd)}
+                          </td>
+                        )}
+                        <td></td>
+                      </tr>
+                    );
+                  })()}
                 </tfoot>
               </table>
             </Card>
@@ -468,7 +564,7 @@ export function PayrollView() {
 
           {/* Per-worker / per-client breakdowns */}
           {rows.length > 0 ? (
-            <div className="grid gap-4 md:grid-cols-2">
+            <div className={`grid gap-4 ${hideFinancials ? "" : "md:grid-cols-2"}`}>
               <Card className="overflow-hidden">
                 <div className="border-b border-neutral-100 bg-neutral-50 px-4 py-2 text-sm font-semibold">
                   By worker
@@ -501,41 +597,43 @@ export function PayrollView() {
                 </table>
               </Card>
 
-              <Card className="overflow-hidden">
-                <div className="border-b border-neutral-100 bg-neutral-50 px-4 py-2 text-sm font-semibold">
-                  By client
-                </div>
-                <table className="w-full text-sm">
-                  <thead className="text-xs uppercase tracking-wide text-neutral-500">
-                    <tr>
-                      <th className="px-4 py-2 text-left font-medium">Client</th>
-                      <th className="px-4 py-2 text-right font-medium">Hours</th>
-                      <th className="px-4 py-2 text-right font-medium">Revenue</th>
-                      <th className="px-4 py-2 text-right font-medium">Margin</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-neutral-100">
-                    {summary.perClient.map((p) => (
-                      <tr key={p.client.id}>
-                        <td className="px-4 py-2 font-medium">{p.client.name}</td>
-                        <td className="px-4 py-2 text-right tabular-nums">
-                          {fmtHours(p.hours)}
-                        </td>
-                        <td className="px-4 py-2 text-right tabular-nums text-emerald-700">
-                          {fmtUsd(p.revenueUsd)}
-                        </td>
-                        <td
-                          className={`px-4 py-2 text-right tabular-nums font-medium ${
-                            p.marginUsd >= 0 ? "text-emerald-700" : "text-red-600"
-                          }`}
-                        >
-                          {fmtUsd(p.marginUsd)}
-                        </td>
+              {!hideFinancials && (
+                <Card className="overflow-hidden">
+                  <div className="border-b border-neutral-100 bg-neutral-50 px-4 py-2 text-sm font-semibold">
+                    By client
+                  </div>
+                  <table className="w-full text-sm">
+                    <thead className="text-xs uppercase tracking-wide text-neutral-500">
+                      <tr>
+                        <th className="px-4 py-2 text-left font-medium">Client</th>
+                        <th className="px-4 py-2 text-right font-medium">Hours</th>
+                        <th className="px-4 py-2 text-right font-medium">Revenue</th>
+                        <th className="px-4 py-2 text-right font-medium">Margin</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </Card>
+                    </thead>
+                    <tbody className="divide-y divide-neutral-100">
+                      {summary.perClient.map((p) => (
+                        <tr key={p.client.id}>
+                          <td className="px-4 py-2 font-medium">{p.client.name}</td>
+                          <td className="px-4 py-2 text-right tabular-nums">
+                            {fmtHours(p.hours)}
+                          </td>
+                          <td className="px-4 py-2 text-right tabular-nums text-emerald-700">
+                            {fmtUsd(p.revenueUsd)}
+                          </td>
+                          <td
+                            className={`px-4 py-2 text-right tabular-nums font-medium ${
+                              p.marginUsd >= 0 ? "text-emerald-700" : "text-red-600"
+                            }`}
+                          >
+                            {fmtUsd(p.marginUsd)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </Card>
+              )}
             </div>
           ) : null}
         </>

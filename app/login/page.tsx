@@ -2,10 +2,11 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Calculator, Lock } from "lucide-react";
+import { Calculator, Lock, Mail } from "lucide-react";
 
 export default function LoginPage() {
   const router = useRouter();
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -18,14 +19,15 @@ export default function LoginPage() {
       const res = await fetch("/api/login", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ password }),
+        body: JSON.stringify({ email, password }),
       });
       if (res.ok) {
-        router.push("/");
+        const data = await res.json();
+        router.push(data.role === "worker" ? "/worker" : "/");
         router.refresh();
       } else {
         const data = await res.json().catch(() => ({}));
-        setError(data.error || "Wrong password");
+        setError(data.error || "Invalid email or password");
         setSubmitting(false);
       }
     } catch (err) {
@@ -43,16 +45,32 @@ export default function LoginPage() {
           </div>
           <div>
             <h1 className="text-base font-bold">FlagTech Wage Calculator</h1>
-            <p className="text-xs text-neutral-500">Enter the team password to continue</p>
+            <p className="text-xs text-neutral-500">Sign in to continue</p>
           </div>
         </div>
 
         <form onSubmit={submit} className="space-y-3">
           <div>
-            <label
-              htmlFor="password"
-              className="mb-1.5 block text-xs font-medium text-neutral-600"
-            >
+            <label htmlFor="email" className="mb-1.5 block text-xs font-medium text-neutral-600">
+              Email
+            </label>
+            <div className="relative">
+              <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
+              <input
+                id="email"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                autoFocus
+                required
+                placeholder="you@example.com"
+                className="w-full rounded-lg border border-neutral-200 bg-white py-2 pl-9 pr-3 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label htmlFor="password" className="mb-1.5 block text-xs font-medium text-neutral-600">
               Password
             </label>
             <div className="relative">
@@ -62,7 +80,6 @@ export default function LoginPage() {
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                autoFocus
                 required
                 className="w-full rounded-lg border border-neutral-200 bg-white py-2 pl-9 pr-3 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
               />
@@ -83,10 +100,6 @@ export default function LoginPage() {
             {submitting ? "Signing in…" : "Sign in"}
           </button>
         </form>
-
-        <p className="mt-4 text-center text-xs text-neutral-400">
-          Shared team password · ask your admin if you don't have it
-        </p>
       </div>
     </main>
   );

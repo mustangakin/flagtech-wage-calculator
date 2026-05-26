@@ -125,3 +125,61 @@ join clients c on c.id = te.client_id;
 --   alter table fx_rates     enable row level security;
 --
 -- and add policies tied to auth.uid().
+
+-- =========================================================
+-- USER PROFILES — tracks login roles for each Supabase auth user
+-- =========================================================
+create table if not exists user_profiles (
+  id            uuid primary key references auth.users(id) on delete cascade,
+  role          text not null check (role in ('super_admin', 'finance_admin', 'worker_admin', 'worker')),
+  worker_id     uuid references workers(id) on delete set null,
+  display_name  text,
+  created_at    timestamptz not null default now(),
+  updated_at    timestamptz not null default now()
+);
+
+create index if not exists idx_user_profiles_role      on user_profiles(role);
+create index if not exists idx_user_profiles_worker_id on user_profiles(worker_id);
+
+-- =========================================================
+-- MIGRATION: rename legacy 'admin' role to 'finance_admin'
+-- Run this once if you have existing rows with role = 'admin'
+-- =========================================================
+-- UPDATE user_profiles SET role = 'finance_admin' WHERE role = 'admin';
+
+-- =========================================================
+-- RLS POLICIES — allow all authenticated users full access
+-- Run these if RLS is enabled on your tables (default in new Supabase projects)
+-- =========================================================
+create policy "auth_all" on workers
+  for all to authenticated using (true) with check (true);
+
+create policy "auth_all" on clients
+  for all to authenticated using (true) with check (true);
+
+create policy "auth_all" on time_entries
+  for all to authenticated using (true) with check (true);
+
+create policy "auth_all" on fx_rates
+  for all to authenticated using (true) with check (true);
+
+-- =========================================================
+-- RATE CHANGE LOG — audit trail for worker rate edits
+-- =========================================================
+create table if not exists rate_change_log (
+  id              uuid primary key default gen_random_uuid(),
+  worker_id       uuid not null references workers(id) on delete cascade,
+  old_rate        numeric(10,2) not null,
+  new_rate        numeric(10,2) not null,
+  changed_by_id   uuid references auth.users(id) on delete set null,
+  changed_by_name text,
+  changed_at      timestamptz not null default now()
+);
+
+create index if not exists idx_rcl_worker  on rate_change_log(worker_id);
+create index if not exists idx_rcl_changed on rate_change_log(changed_at desc);
+
+alter table rate_change_log enable row level security;
+
+create policy "auth_all" on rate_change_log
+  for all to authenticated using (true) with check (true);

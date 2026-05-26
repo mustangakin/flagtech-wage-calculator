@@ -1,5 +1,16 @@
 // TypeScript types that mirror the Supabase schema in supabase/schema.sql
 
+export type UserRole = "super_admin" | "finance_admin" | "worker_admin" | "worker";
+
+export type UserProfile = {
+  id: string;
+  role: UserRole;
+  worker_id: string | null;
+  display_name: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
 export type Worker = {
   id: string;
   name: string;
@@ -27,7 +38,8 @@ export type TimeEntry = {
   id: string;
   worker_id: string;
   client_id: string;
-  week_starting: string; // YYYY-MM-DD (Monday)
+  week_starting: string;  // YYYY-MM-DD (Monday of the week)
+  work_date: string;      // YYYY-MM-DD (the specific day worked)
   hours: number;
   worker_rate_override: number | null;
   client_rate_override: number | null;

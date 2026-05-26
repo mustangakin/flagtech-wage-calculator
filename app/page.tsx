@@ -1,20 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { Calculator, Users, Briefcase, AlertTriangle, LogOut } from "lucide-react";
+import { Calculator, Users, Briefcase, LogOut, Shield } from "lucide-react";
 import { PayrollView } from "@/components/PayrollView";
 import { WorkersView } from "@/components/WorkersView";
 import { ClientsView } from "@/components/ClientsView";
-import { isSupabaseConfigured } from "@/lib/supabase";
+import { UsersView } from "@/components/UsersView";
+import { useAuth } from "@/lib/auth-context";
 import { cn } from "@/lib/utils";
 
-type Tab = "payroll" | "workers" | "clients";
-
-const tabs: Array<{ id: Tab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
-  { id: "payroll", label: "Payroll", icon: Calculator },
-  { id: "workers", label: "Workers", icon: Users },
-  { id: "clients", label: "Clients", icon: Briefcase },
-];
+type Tab = "payroll" | "workers" | "clients" | "users";
 
 async function signOut() {
   await fetch("/api/logout", { method: "POST" });
@@ -22,33 +17,36 @@ async function signOut() {
 }
 
 export default function HomePage() {
+  const { profile, loading } = useAuth();
   const [tab, setTab] = useState<Tab>("payroll");
 
-  if (!isSupabaseConfigured) {
+  if (loading) {
     return (
-      <main className="mx-auto flex min-h-screen max-w-2xl flex-col items-center justify-center px-4 py-16">
-        <div className="rounded-xl border border-amber-200 bg-amber-50 p-6 shadow-sm">
-          <div className="flex items-start gap-3">
-            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
-            <div>
-              <h1 className="text-lg font-semibold text-amber-900">
-                Supabase isn't configured yet
-              </h1>
-              <p className="mt-2 text-sm text-amber-800">
-                Copy <code className="rounded bg-amber-100 px-1.5 py-0.5">.env.local.example</code>{" "}
-                to <code className="rounded bg-amber-100 px-1.5 py-0.5">.env.local</code> and fill
-                in your <code>NEXT_PUBLIC_SUPABASE_URL</code> and{" "}
-                <code>NEXT_PUBLIC_SUPABASE_ANON_KEY</code>, then restart the dev server.
-              </p>
-              <p className="mt-2 text-sm text-amber-800">
-                Full setup steps in the README.
-              </p>
-            </div>
-          </div>
-        </div>
+      <main className="flex min-h-screen items-center justify-center">
+        <p className="text-sm text-neutral-500">Loading…</p>
       </main>
     );
   }
+
+  const role = profile?.role;
+  const ROLE_BADGE: Partial<Record<NonNullable<typeof role>, string>> = {
+    super_admin:   "Super Admin",
+    finance_admin: "Finance Admin",
+    worker_admin:  "Worker Admin",
+  };
+  const roleBadge = role ? (ROLE_BADGE[role] ?? null) : null;
+
+  const tabs: Array<{
+    id: Tab;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+    show: boolean;
+  }> = [
+    { id: "payroll", label: "Payroll", icon: Calculator, show: true },
+    { id: "workers", label: "Workers", icon: Users, show: true },
+    { id: "clients", label: "Clients", icon: Briefcase, show: role !== "worker_admin" },
+    { id: "users", label: "Users", icon: Shield, show: role === "super_admin" },
+  ];
 
   return (
     <main className="mx-auto min-h-screen max-w-7xl px-4 py-6 md:px-6 md:py-8">
@@ -63,47 +61,57 @@ export default function HomePage() {
             <p className="text-xs text-neutral-500">Track hours · pay workers · know your margin</p>
           </div>
         </div>
-        <button
-          onClick={signOut}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-xs font-medium text-neutral-600 hover:bg-neutral-100"
-        >
-          <LogOut className="h-3.5 w-3.5" />
-          Sign out
-        </button>
+        <div className="flex items-center gap-2">
+          {roleBadge ? (
+            <span className="rounded-md bg-brand-50 px-2 py-1 text-xs font-medium text-brand-700 border border-brand-200">
+              {roleBadge}
+            </span>
+          ) : null}
+          <button
+            onClick={signOut}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-xs font-medium text-neutral-600 hover:bg-neutral-100"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+            Sign out
+          </button>
+        </div>
       </header>
 
       {/* Tabs */}
-      <div className="mb-6 flex gap-1 rounded-lg border border-neutral-200 bg-white p-1 shadow-sm w-fit">
-        {tabs.map((t) => {
-          const Icon = t.icon;
-          const active = tab === t.id;
-          return (
-            <button
-              key={t.id}
-              onClick={() => setTab(t.id)}
-              className={cn(
-                "inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
-                active
-                  ? "bg-brand-600 text-white"
-                  : "text-neutral-600 hover:bg-neutral-100"
-              )}
-            >
-              <Icon className="h-4 w-4" />
-              {t.label}
-            </button>
-          );
-        })}
+      <div className="mb-6 overflow-x-auto pb-1">
+        <div className="flex gap-1 rounded-lg border border-neutral-200 bg-white p-1 shadow-sm w-fit min-w-full sm:min-w-0">
+          {tabs
+            .filter((t) => t.show)
+            .map((t) => {
+              const Icon = t.icon;
+              const active = tab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  onClick={() => setTab(t.id)}
+                  className={cn(
+                    "inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors whitespace-nowrap",
+                    active ? "bg-brand-600 text-white" : "text-neutral-600 hover:bg-neutral-100"
+                  )}
+                >
+                  <Icon className="h-4 w-4" />
+                  {t.label}
+                </button>
+              );
+            })}
+        </div>
       </div>
 
       {/* Active tab content */}
       <div>
-        {tab === "payroll" ? <PayrollView /> : null}
-        {tab === "workers" ? <WorkersView /> : null}
+        {tab === "payroll" ? <PayrollView role={role} /> : null}
+        {tab === "workers" ? <WorkersView currentUser={profile} /> : null}
         {tab === "clients" ? <ClientsView /> : null}
+        {tab === "users" && role === "super_admin" ? <UsersView /> : null}
       </div>
 
       <footer className="mt-12 border-t border-neutral-200 pt-4 text-xs text-neutral-400">
-        FlagTech Wage Calculator · MVP build · {new Date().getFullYear()}
+        FlagTech Wage Calculator · {new Date().getFullYear()}
       </footer>
     </main>
   );

@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Plus, Trash2, Pencil, Check, X, Briefcase } from "lucide-react";
-import { supabase } from "@/lib/supabase";
+import { useEffect, useMemo, useState } from "react";
+import { Plus, Trash2, Pencil, Check, X, Briefcase, Search } from "lucide-react";
+import { createSupabaseBrowserClient } from "@/lib/supabase";
 import type { Client } from "@/lib/types";
 import { Button } from "./ui/Button";
 import { Input, Label, Textarea } from "./ui/Input";
@@ -24,12 +24,24 @@ const blankDraft: Draft = {
 };
 
 export function ClientsView() {
+  const supabase = useMemo(() => createSupabaseBrowserClient(), []);
   const [clients, setClients] = useState<Client[]>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft>(blankDraft);
   const [error, setError] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "inactive">("all");
+
+  const filteredClients = useMemo(() => {
+    return clients.filter(c => {
+      if (search && !c.name.toLowerCase().includes(search.toLowerCase())) return false;
+      if (statusFilter === "active" && !c.active) return false;
+      if (statusFilter === "inactive" && c.active) return false;
+      return true;
+    });
+  }, [clients, search, statusFilter]);
 
   async function load() {
     setLoading(true);
@@ -201,6 +213,35 @@ export function ClientsView() {
         </Card>
       ) : null}
 
+      {!loading && clients.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative">
+            <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-neutral-400" />
+            <input
+              type="text"
+              placeholder="Search clients…"
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+              className="rounded-lg border border-neutral-200 bg-white pl-8 pr-3 py-1.5 text-sm focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
+            />
+          </div>
+          <div className="flex rounded-lg border border-neutral-200 bg-white overflow-hidden text-sm">
+            {(["all","active","inactive"] as const).map(s => (
+              <button
+                key={s}
+                onClick={() => setStatusFilter(s)}
+                className={`px-3 py-1.5 capitalize transition-colors ${statusFilter === s ? "bg-brand-600 text-white" : "text-neutral-600 hover:bg-neutral-50"}`}
+              >
+                {s}
+              </button>
+            ))}
+          </div>
+          <span className="ml-auto text-xs text-neutral-400">
+            {filteredClients.length} of {clients.length} clients
+          </span>
+        </div>
+      )}
+
       {loading ? (
         <div className="text-sm text-neutral-500">Loading clients…</div>
       ) : clients.length === 0 ? (
@@ -211,7 +252,7 @@ export function ClientsView() {
           </p>
         </Card>
       ) : (
-        <Card className="overflow-hidden">
+        <Card className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="bg-neutral-50 text-xs uppercase tracking-wide text-neutral-500">
               <tr>
@@ -223,7 +264,10 @@ export function ClientsView() {
               </tr>
             </thead>
             <tbody className="divide-y divide-neutral-100">
-              {clients.map((c) => (
+              {filteredClients.length === 0 && (
+                <tr><td colSpan={5} className="px-4 py-6 text-center text-sm text-neutral-400">No clients match your filters.</td></tr>
+              )}
+              {filteredClients.map((c) => (
                 <tr key={c.id} className={c.active ? "" : "opacity-50"}>
                   <td className="px-4 py-3 font-medium">{c.name}</td>
                   <td className="px-4 py-3 text-neutral-600">{c.description || "—"}</td>
