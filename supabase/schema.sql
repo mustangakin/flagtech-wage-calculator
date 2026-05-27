@@ -130,12 +130,13 @@ join clients c on c.id = te.client_id;
 -- USER PROFILES — tracks login roles for each Supabase auth user
 -- =========================================================
 create table if not exists user_profiles (
-  id            uuid primary key references auth.users(id) on delete cascade,
-  role          text not null check (role in ('super_admin', 'finance_admin', 'worker_admin', 'worker')),
-  worker_id     uuid references workers(id) on delete set null,
-  display_name  text,
-  created_at    timestamptz not null default now(),
-  updated_at    timestamptz not null default now()
+  id             uuid primary key references auth.users(id) on delete cascade,
+  role           text not null check (role in ('super_admin', 'finance_admin', 'worker_admin', 'worker')),
+  worker_id      uuid references workers(id) on delete set null,
+  display_name   text,
+  admin_rate_usd numeric(10,2),
+  created_at     timestamptz not null default now(),
+  updated_at     timestamptz not null default now()
 );
 
 create index if not exists idx_user_profiles_role      on user_profiles(role);
@@ -146,6 +147,12 @@ create index if not exists idx_user_profiles_worker_id on user_profiles(worker_i
 -- Run this once if you have existing rows with role = 'admin'
 -- =========================================================
 -- UPDATE user_profiles SET role = 'finance_admin' WHERE role = 'admin';
+
+-- =========================================================
+-- MIGRATION: add admin_rate_usd column to user_profiles
+-- Run this once on an existing database
+-- =========================================================
+-- ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS admin_rate_usd numeric(10,2);
 
 -- =========================================================
 -- RLS POLICIES — allow all authenticated users full access

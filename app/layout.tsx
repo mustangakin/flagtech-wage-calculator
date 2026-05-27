@@ -3,8 +3,8 @@ import type { Metadata, Viewport } from "next";
 import { AuthProvider } from "@/lib/auth-context";
 
 export const metadata: Metadata = {
-  title: "FlagTech Wage Calculator",
-  description: "Track workers, hours, and weekly payroll for FlagTech.",
+  title: "FlagTech",
+  description: "Manage your team, track hours, and run weekly payroll.",
 };
 
 export const viewport: Viewport = {

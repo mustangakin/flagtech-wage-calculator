@@ -24,6 +24,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const supabase = createSupabaseBrowserClient();
+    let cancelled = false;
 
     async function fetchProfile(userId: string) {
       const { data } = await supabase
@@ -31,22 +32,39 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         .select("*")
         .eq("id", userId)
         .single();
-      setProfile((data as UserProfile) ?? null);
+      if (!cancelled) setProfile((data as UserProfile) ?? null);
     }
 
+    // Eagerly read the session from cookies so the correct dashboard renders
+    // on the very first paint — onAuthStateChange fires asynchronously and can
+    // emit a null session first, causing a role-less flash before the real profile loads.
+    supabase.auth.getSession().then(async ({ data: { session } }) => {
+      if (cancelled) return;
+      setUser(session?.user ?? null);
+      if (session?.user) {
+        await fetchProfile(session.user.id);
+      }
+      if (!cancelled) setLoading(false);
+    });
+
+    // Keep listening for subsequent auth events: sign-out, token refresh, etc.
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (cancelled) return;
       setUser(session?.user ?? null);
       if (session?.user) {
-        fetchProfile(session.user.id).finally(() => setLoading(false));
+        fetchProfile(session.user.id);
       } else {
         setProfile(null);
         setLoading(false);
       }
     });
 
-    return () => subscription.unsubscribe();
+    return () => {
+      cancelled = true;
+      subscription.unsubscribe();
+    };
   }, []);
 
   return (

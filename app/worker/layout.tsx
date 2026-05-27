@@ -20,7 +20,7 @@ export default function WorkerLayout({ children }: { children: React.ReactNode }
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-600 text-white">
               <Calculator className="h-4 w-4" />
             </div>
-            <span className="text-sm font-semibold">FlagTech Wage Calculator</span>
+            <span className="text-sm font-semibold">FlagTech</span>
           </div>
           <div className="flex items-center gap-3">
             <span className="text-sm text-neutral-600">{name}</span>

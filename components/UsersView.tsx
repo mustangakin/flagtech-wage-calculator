@@ -15,6 +15,7 @@ type UserRow = {
   worker_id: string | null;
   worker_name: string | null;
   display_name: string | null;
+  admin_rate_usd: number | null;
   created_at: string;
 };
 
@@ -24,6 +25,7 @@ type Draft = {
   role: string;
   worker_id: string;
   display_name: string;
+  admin_rate_usd: string;
 };
 
 const blankDraft: Draft = {
@@ -32,6 +34,7 @@ const blankDraft: Draft = {
   role: "worker",
   worker_id: "",
   display_name: "",
+  admin_rate_usd: "",
 };
 
 const ROLE_LABELS: Record<string, string> = {
@@ -100,6 +103,7 @@ export function UsersView() {
       role: u.role,
       worker_id: u.worker_id ?? "",
       display_name: u.display_name ?? "",
+      admin_rate_usd: u.admin_rate_usd?.toString() ?? "",
     });
     setShowForm(true);
     setError(null);
@@ -117,6 +121,9 @@ export function UsersView() {
     setError(null);
 
     if (editingId) {
+      const adminRate = draft.role === "worker_admin" && draft.admin_rate_usd !== ""
+        ? parseFloat(draft.admin_rate_usd)
+        : null;
       const res = await fetch("/api/users", {
         method: "PATCH",
         headers: { "content-type": "application/json" },
@@ -125,6 +132,7 @@ export function UsersView() {
           role: draft.role,
           worker_id: draft.role === "worker" ? draft.worker_id || null : null,
           display_name: draft.display_name.trim() || null,
+          admin_rate_usd: draft.role === "worker_admin" ? adminRate : undefined,
         }),
       });
       const d = await res.json().catch(() => ({}));
@@ -281,6 +289,20 @@ export function UsersView() {
                     </option>
                   ))}
                 </Select>
+              </div>
+            ) : null}
+            {draft.role === "worker_admin" ? (
+              <div>
+                <Label htmlFor="u-admin-rate">Admin Rate (USD/hr)</Label>
+                <Input
+                  id="u-admin-rate"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={draft.admin_rate_usd}
+                  onChange={(e) => setDraft({ ...draft, admin_rate_usd: e.target.value })}
+                  placeholder="e.g. 3.50"
+                />
               </div>
             ) : null}
           </div>

@@ -101,11 +101,12 @@ export async function PATCH(req: Request) {
   if (!caller) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   const body = await req.json().catch(() => ({}));
-  const { id, role, worker_id, display_name } = body as {
+  const { id, role, worker_id, display_name, admin_rate_usd } = body as {
     id?: string;
     role?: string;
     worker_id?: string | null;
     display_name?: string | null;
+    admin_rate_usd?: number | null;
   };
 
   if (!id) return NextResponse.json({ error: "id is required" }, { status: 400 });
@@ -132,6 +133,7 @@ export async function PATCH(req: Request) {
   if (role !== undefined) patch.role = role;
   if (worker_id !== undefined) patch.worker_id = worker_id;
   if (display_name !== undefined) patch.display_name = display_name;
+  if (admin_rate_usd !== undefined) patch.admin_rate_usd = admin_rate_usd;
 
   const supabase = createSupabaseServerClient();
   const { error } = await supabase.from("user_profiles").update(patch).eq("id", id);

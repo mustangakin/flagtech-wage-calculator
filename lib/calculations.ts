@@ -17,12 +17,14 @@ export function effectiveClientRate(entry: TimeEntry, client: Client): number {
 /**
  * Turn raw time entries into computed payroll rows.
  * Skips entries whose worker or client we don't have (orphan rows).
+ * adminRateOverrides: worker_id → admin_rate_usd; when present, overrides the normal worker rate for that worker.
  */
 export function buildPayrollRows(
   entries: TimeEntry[],
   workers: Worker[],
   clients: Client[],
-  fxRate: number
+  fxRate: number,
+  adminRateOverrides?: Map<string, number>
 ): PayrollRow[] {
   const workersById = new Map(workers.map((w) => [w.id, w]));
   const clientsById = new Map(clients.map((c) => [c.id, c]));
@@ -33,7 +35,8 @@ export function buildPayrollRows(
     const client = clientsById.get(entry.client_id);
     if (!worker || !client) continue;
 
-    const wRate = effectiveWorkerRate(entry, worker);
+    const adminOverride = adminRateOverrides?.get(entry.worker_id);
+    const wRate = adminOverride ?? effectiveWorkerRate(entry, worker);
     const cRate = effectiveClientRate(entry, client);
     const wage_usd = entry.hours * wRate;
     const revenue_usd = entry.hours * cRate;

@@ -7,6 +7,7 @@ export type UserProfile = {
   role: UserRole;
   worker_id: string | null;
   display_name: string | null;
+  admin_rate_usd: number | null;
   created_at: string;
   updated_at: string;
 };

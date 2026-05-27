@@ -6,6 +6,7 @@ import { PayrollView } from "@/components/PayrollView";
 import { WorkersView } from "@/components/WorkersView";
 import { ClientsView } from "@/components/ClientsView";
 import { UsersView } from "@/components/UsersView";
+import { FloatingCalculator } from "@/components/FloatingCalculator";
 import { useAuth } from "@/lib/auth-context";
 import { cn } from "@/lib/utils";
 
@@ -57,8 +58,8 @@ export default function HomePage() {
             <Calculator className="h-5 w-5" />
           </div>
           <div>
-            <h1 className="text-xl font-bold">FlagTech Wage Calculator</h1>
-            <p className="text-xs text-neutral-500">Track hours · pay workers · know your margin</p>
+            <h1 className="text-xl font-bold">FlagTech</h1>
+            <p className="text-xs text-neutral-500">Manage your team · track hours · pay workers</p>
           </div>
         </div>
         <div className="flex items-center gap-2">
@@ -104,15 +105,17 @@ export default function HomePage() {
 
       {/* Active tab content */}
       <div>
-        {tab === "payroll" ? <PayrollView role={role} /> : null}
+        {tab === "payroll" ? <PayrollView role={role} currentUserProfile={profile} /> : null}
         {tab === "workers" ? <WorkersView currentUser={profile} /> : null}
         {tab === "clients" ? <ClientsView /> : null}
         {tab === "users" && role === "super_admin" ? <UsersView /> : null}
       </div>
 
       <footer className="mt-12 border-t border-neutral-200 pt-4 text-xs text-neutral-400">
-        FlagTech Wage Calculator · {new Date().getFullYear()}
+        FlagTech · {new Date().getFullYear()}
       </footer>
+
+      <FloatingCalculator role={role} />
     </main>
   );
 }

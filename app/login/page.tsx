@@ -44,7 +44,7 @@ export default function LoginPage() {
             <Calculator className="h-5 w-5" />
           </div>
           <div>
-            <h1 className="text-base font-bold">FlagTech Wage Calculator</h1>
+            <h1 className="text-base font-bold">FlagTech</h1>
             <p className="text-xs text-neutral-500">Sign in to continue</p>
           </div>
         </div>

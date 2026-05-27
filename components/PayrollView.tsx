@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Plus, Trash2, X, Receipt, AlertCircle, Search } from "lucide-react";
+import { Plus, Trash2, X, Receipt, AlertCircle, Search, Pencil, Check } from "lucide-react";
 import { createSupabaseBrowserClient } from "@/lib/supabase";
-import type { Client, FxRate, TimeEntry, Worker } from "@/lib/types";
+import type { Client, FxRate, TimeEntry, UserProfile, Worker } from "@/lib/types";
 import { Button } from "./ui/Button";
 import { Input, Label, Select } from "./ui/Input";
 import { Card, StatCard } from "./ui/Card";
@@ -12,7 +12,20 @@ import { FxRateInput } from "./FxRateInput";
 import { fmtHours, fmtNgn, fmtUsd, getMonday } from "@/lib/utils";
 import { buildPayrollRows, summarizeWeek } from "@/lib/calculations";
 
-export function PayrollView({ role }: { role?: string }) {
+type AdminRateRow = {
+  id: string;
+  display_name: string | null;
+  worker_id: string | null;
+  admin_rate_usd: number | null;
+};
+
+export function PayrollView({
+  role,
+  currentUserProfile,
+}: {
+  role?: string;
+  currentUserProfile?: UserProfile | null;
+}) {
   const hideFinancials = role === "worker_admin";
   const supabase = useMemo(() => createSupabaseBrowserClient(), []);
   const [week, setWeek] = useState<string>(getMonday());
@@ -23,6 +36,11 @@ export function PayrollView({ role }: { role?: string }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [savingFx, setSavingFx] = useState(false);
+
+  const [adminRates, setAdminRates] = useState<AdminRateRow[]>([]);
+  const [editingAdminRateId, setEditingAdminRateId] = useState<string | null>(null);
+  const [editingAdminRateValue, setEditingAdminRateValue] = useState("");
+  const [savingAdminRate, setSavingAdminRate] = useState(false);
 
   const [showAddForm, setShowAddForm] = useState(false);
   const [newEntry, setNewEntry] = useState({
@@ -61,11 +79,38 @@ export function PayrollView({ role }: { role?: string }) {
     loadAll();
   }, [week]);
 
+  useEffect(() => {
+    if (!hideFinancials) {
+      fetch("/api/admin-rates")
+        .then((r) => r.json())
+        .then((data) => setAdminRates(Array.isArray(data) ? data : []))
+        .catch(() => {});
+    }
+  }, [hideFinancials]);
+
   const fxRate = fx?.ngn_per_usd ?? 0;
 
+  const adminRateMap = useMemo<Map<string, number> | undefined>(() => {
+    if (!hideFinancials) {
+      const map = new Map<string, number>();
+      for (const r of adminRates) {
+        if (r.worker_id && r.admin_rate_usd != null) {
+          map.set(r.worker_id, r.admin_rate_usd);
+        }
+      }
+      return map.size > 0 ? map : undefined;
+    }
+    const ownWorkerId = currentUserProfile?.worker_id;
+    const ownAdminRate = currentUserProfile?.admin_rate_usd;
+    if (ownWorkerId && ownAdminRate != null) {
+      return new Map([[ownWorkerId, ownAdminRate]]);
+    }
+    return undefined;
+  }, [hideFinancials, adminRates, currentUserProfile]);
+
   const rows = useMemo(
-    () => buildPayrollRows(entries, workers, clients, fxRate),
-    [entries, workers, clients, fxRate]
+    () => buildPayrollRows(entries, workers, clients, fxRate, adminRateMap),
+    [entries, workers, clients, fxRate, adminRateMap]
   );
 
   const summary = useMemo(() => summarizeWeek(rows), [rows]);
@@ -176,6 +221,30 @@ export function PayrollView({ role }: { role?: string }) {
     setEntries(entries.filter((e) => e.id !== id));
   }
 
+  async function saveAdminRate(id: string) {
+    const rate = parseFloat(editingAdminRateValue);
+    if (isNaN(rate) || rate < 0) {
+      setEditingAdminRateId(null);
+      return;
+    }
+    setSavingAdminRate(true);
+    const res = await fetch("/api/admin-rates", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, admin_rate_usd: rate }),
+    });
+    setSavingAdminRate(false);
+    if (res.ok) {
+      setAdminRates((prev) =>
+        prev.map((r) => (r.id === id ? { ...r, admin_rate_usd: rate } : r))
+      );
+      setEditingAdminRateId(null);
+    } else {
+      const err = await res.json().catch(() => ({}));
+      setError(err.error ?? "Failed to save rate");
+    }
+  }
+
   const activeWorkers = workers.filter((w) => w.active);
   const activeClients = clients.filter((c) => c.active);
 
@@ -197,13 +266,95 @@ export function PayrollView({ role }: { role?: string }) {
       </Card>
 
       {/* Summary cards */}
-      <div className={`grid grid-cols-2 gap-3 ${hideFinancials ? "md:grid-cols-3" : "md:grid-cols-5"}`}>
-        <StatCard label="Total hours" value={fmtHours(summary.totalHours)} />
-        {!hideFinancials && <StatCard label="Revenue (USD)" value={fmtUsd(summary.totalRevenueUsd)} accent="green" />}
-        <StatCard label="Wages (USD)" value={fmtUsd(summary.totalWagesUsd)} accent="brand" />
-        <StatCard label="Wages (NGN)" value={fmtNgn(summary.totalWagesNgn)} accent="brand" />
-        {!hideFinancials && <StatCard label="Margin (USD)" value={fmtUsd(summary.totalMarginUsd)} accent={summary.totalMarginUsd >= 0 ? "green" : "red"} />}
-      </div>
+      {(() => {
+        const ownAdminRate = currentUserProfile?.admin_rate_usd;
+        const showOwnRate = hideFinancials && ownAdminRate != null;
+        const colClass = hideFinancials
+          ? showOwnRate ? "md:grid-cols-4" : "md:grid-cols-3"
+          : "md:grid-cols-5";
+        return (
+          <div className={`grid grid-cols-2 gap-3 ${colClass}`}>
+            <StatCard label="Total hours" value={fmtHours(summary.totalHours)} />
+            {!hideFinancials && <StatCard label="Revenue (USD)" value={fmtUsd(summary.totalRevenueUsd)} accent="green" />}
+            <StatCard label="Wages (USD)" value={fmtUsd(summary.totalWagesUsd)} accent="brand" />
+            <StatCard label="Wages (NGN)" value={fmtNgn(summary.totalWagesNgn)} accent="brand" />
+            {!hideFinancials && <StatCard label="Margin (USD)" value={fmtUsd(summary.totalMarginUsd)} accent={summary.totalMarginUsd >= 0 ? "green" : "red"} />}
+            {showOwnRate && (
+              <StatCard label="Your Rate" value={`${fmtUsd(ownAdminRate!)}/hr`} accent="brand" />
+            )}
+          </div>
+        );
+      })()}
+
+      {/* Worker Admin Rates panel — visible to finance_admin and super_admin */}
+      {!hideFinancials && adminRates.length > 0 && (
+        <Card className="overflow-x-auto">
+          <div className="border-b border-neutral-100 bg-neutral-50 px-4 py-2 text-sm font-semibold">
+            Worker Admin Rates
+          </div>
+          <table className="w-full text-sm">
+            <thead className="text-xs uppercase tracking-wide text-neutral-500">
+              <tr>
+                <th className="px-2 py-2 text-left font-medium sm:px-4">Name</th>
+                <th className="px-2 py-2 text-right font-medium sm:px-4">Rate (USD/hr)</th>
+                <th className="px-2 py-2 text-right font-medium sm:px-4">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-neutral-100">
+              {adminRates.map((r) => (
+                <tr key={r.id}>
+                  <td className="px-2 py-2 font-medium sm:px-4">{r.display_name ?? "Worker Admin"}</td>
+                  <td className="px-2 py-2 text-right tabular-nums sm:px-4">
+                    {editingAdminRateId === r.id ? (
+                      <Input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={editingAdminRateValue}
+                        onChange={(e) => setEditingAdminRateValue(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") saveAdminRate(r.id);
+                          if (e.key === "Escape") setEditingAdminRateId(null);
+                        }}
+                        className="w-20 text-right sm:w-28"
+                        autoFocus
+                      />
+                    ) : (
+                      <span className="font-medium text-brand-700">
+                        {r.admin_rate_usd != null ? fmtUsd(r.admin_rate_usd) : "—"}
+                      </span>
+                    )}
+                  </td>
+                  <td className="px-2 py-2 text-right sm:px-4">
+                    {editingAdminRateId === r.id ? (
+                      <Button
+                        size="sm"
+                        onClick={() => saveAdminRate(r.id)}
+                        disabled={savingAdminRate}
+                      >
+                        <Check className="h-3.5 w-3.5" />
+                        {savingAdminRate ? "Saving…" : "Save"}
+                      </Button>
+                    ) : (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                          setEditingAdminRateId(r.id);
+                          setEditingAdminRateValue(r.admin_rate_usd?.toString() ?? "");
+                        }}
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                        Set rate
+                      </Button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Card>
+      )}
 
       {error ? (
         <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">

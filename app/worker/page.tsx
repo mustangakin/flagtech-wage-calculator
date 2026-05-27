@@ -17,7 +17,7 @@ export default function WorkerPage() {
             <Calculator className="h-5 w-5" />
           </div>
           <div>
-            <h1 className="text-xl font-bold">FlagTech Wage Calculator</h1>
+            <h1 className="text-xl font-bold">FlagTech</h1>
             <p className="text-xs text-neutral-500">Track your hours</p>
           </div>
         </div>
