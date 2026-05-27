@@ -1,16 +1,17 @@
 "use client";
 
 import { useState } from "react";
-import { Calculator, Users, Briefcase, LogOut, Shield } from "lucide-react";
+import { DollarSign, Users, Briefcase, LogOut, Shield, ClipboardList } from "lucide-react";
 import { PayrollView } from "@/components/PayrollView";
 import { WorkersView } from "@/components/WorkersView";
 import { ClientsView } from "@/components/ClientsView";
 import { UsersView } from "@/components/UsersView";
+import { AssignmentsView } from "@/components/AssignmentsView";
 import { FloatingCalculator } from "@/components/FloatingCalculator";
 import { useAuth } from "@/lib/auth-context";
 import { cn } from "@/lib/utils";
 
-type Tab = "payroll" | "workers" | "clients" | "users";
+type Tab = "payroll" | "workers" | "clients" | "users" | "assignments";
 
 async function signOut() {
   await fetch("/api/logout", { method: "POST" });
@@ -43,8 +44,9 @@ export default function HomePage() {
     icon: React.ComponentType<{ className?: string }>;
     show: boolean;
   }> = [
-    { id: "payroll", label: "Payroll", icon: Calculator, show: true },
+    { id: "payroll", label: "Payroll", icon: DollarSign, show: true },
     { id: "workers", label: "Workers", icon: Users, show: true },
+    { id: "assignments", label: "Assignments", icon: ClipboardList, show: role === "worker_admin" || role === "super_admin" },
     { id: "clients", label: "Clients", icon: Briefcase, show: role !== "worker_admin" },
     { id: "users", label: "Users", icon: Shield, show: role === "super_admin" },
   ];
@@ -54,9 +56,7 @@ export default function HomePage() {
       {/* App header */}
       <header className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-brand-600 text-white">
-            <Calculator className="h-5 w-5" />
-          </div>
+          <img src="/flagiq-logo.png" className="h-10 w-10 object-contain flex-shrink-0" alt="FlagIQ" />
           <div>
             <h1 className="text-xl font-bold">FlagTech</h1>
             <p className="text-xs text-neutral-500">Manage your team · track hours · pay workers</p>
@@ -107,6 +107,7 @@ export default function HomePage() {
       <div>
         {tab === "payroll" ? <PayrollView role={role} currentUserProfile={profile} /> : null}
         {tab === "workers" ? <WorkersView currentUser={profile} /> : null}
+        {tab === "assignments" ? <AssignmentsView /> : null}
         {tab === "clients" ? <ClientsView /> : null}
         {tab === "users" && role === "super_admin" ? <UsersView /> : null}
       </div>

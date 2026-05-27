@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Calculator, GripVertical, X } from "lucide-react";
+import { GripVertical, X } from "lucide-react";
 import { fmtNgn, fmtUsd } from "@/lib/utils";
 
 export function FloatingCalculator({ role }: { role?: string }) {
@@ -102,7 +102,7 @@ export function FloatingCalculator({ role }: { role?: string }) {
           onClick={() => setOpen(true)}
           className="fixed bottom-6 right-6 z-50 inline-flex items-center gap-2 rounded-full bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg hover:bg-brand-700 transition-colors"
         >
-          <Calculator className="h-4 w-4" />
+          <img src="/flagiq-logo.png" className="h-4 w-4 object-contain" alt="" />
           Wage Calc
         </button>
       )}

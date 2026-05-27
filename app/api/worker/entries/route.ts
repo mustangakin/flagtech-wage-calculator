@@ -49,21 +49,40 @@ export async function POST(req: Request) {
   if (!ctx) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   const body = await req.json().catch(() => ({}));
-  const { client_id, work_date, hours, notes } = body as {
+  const { client_id, work_date, hours, start_time, end_time, notes } = body as {
     client_id?: string;
     work_date?: string;
     hours?: number;
+    start_time?: string;
+    end_time?: string;
     notes?: string;
   };
 
-  if (!client_id || !work_date || hours === undefined) {
-    return NextResponse.json({ error: "client_id, work_date, and hours are required" }, { status: 400 });
+  if (!client_id || !work_date) {
+    return NextResponse.json({ error: "client_id and work_date are required" }, { status: 400 });
   }
   if (!isValidWorkDate(work_date)) {
     return NextResponse.json(
       { error: "You can only log hours for the past 7 days through today" },
       { status: 400 }
     );
+  }
+
+  // Calculate hours from start/end time if provided
+  let resolvedHours = hours;
+  if (start_time && end_time) {
+    const [sh, sm] = start_time.split(":").map(Number);
+    const [eh, em] = end_time.split(":").map(Number);
+    const startMins = sh * 60 + sm;
+    const endMins = eh * 60 + em;
+    if (endMins <= startMins) {
+      return NextResponse.json({ error: "end_time must be after start_time" }, { status: 400 });
+    }
+    resolvedHours = Math.round(((endMins - startMins) / 60) * 4) / 4;
+  }
+
+  if (resolvedHours === undefined) {
+    return NextResponse.json({ error: "hours or start_time + end_time are required" }, { status: 400 });
   }
 
   const week_starting = getMonday(new Date(work_date + "T00:00:00"));
@@ -81,7 +100,9 @@ export async function POST(req: Request) {
       client_id,
       work_date,
       week_starting,
-      hours,
+      hours: resolvedHours,
+      start_time: start_time || null,
+      end_time: end_time || null,
       notes: notes?.trim() || null,
       worker_rate_override: workerData?.default_rate_usd ?? null,
     })

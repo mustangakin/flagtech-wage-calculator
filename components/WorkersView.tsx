@@ -7,7 +7,7 @@ import type { Worker, UserProfile } from "@/lib/types";
 import { Button } from "./ui/Button";
 import { Input, Label, Textarea } from "./ui/Input";
 import { Card } from "./ui/Card";
-import { fmtUsd } from "@/lib/utils";
+import { fmtNgn, fmtUsd } from "@/lib/utils";
 
 type Draft = {
   name: string;
@@ -48,6 +48,7 @@ export function WorkersView({ currentUser }: { currentUser?: UserProfile | null 
   const [error, setError] = useState<string | null>(null);
   const [rateHistory, setRateHistory] = useState<RateChangeLog[]>([]);
   const [historyWorkerId, setHistoryWorkerId] = useState<string | null>(null);
+  const [fxRate, setFxRate] = useState(0);
   // Filters
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | "active" | "inactive">("all");
@@ -79,6 +80,13 @@ export function WorkersView({ currentUser }: { currentUser?: UserProfile | null 
   useEffect(() => {
     load();
     loadHistory();
+    supabase
+      .from("fx_rates")
+      .select("ngn_per_usd")
+      .order("week_starting", { ascending: false })
+      .limit(1)
+      .maybeSingle()
+      .then(({ data }) => { if (data) setFxRate(data.ngn_per_usd); });
   }, []);
 
   function startNew() {
@@ -199,7 +207,7 @@ export function WorkersView({ currentUser }: { currentUser?: UserProfile | null 
         <div>
           <h2 className="text-lg font-semibold">Workers</h2>
           <p className="text-sm text-neutral-500">
-            People you pay. Set their default hourly rate in USD.
+            People you pay. Set their hourly rate in USD — wages are shown in ₦ using the weekly FX rate.
           </p>
         </div>
         {!showForm ? (
@@ -236,7 +244,7 @@ export function WorkersView({ currentUser }: { currentUser?: UserProfile | null 
               />
             </div>
             <div>
-              <Label htmlFor="w-rate">Default hourly rate (USD) *</Label>
+              <Label htmlFor="w-rate">Hourly rate (USD/hr) *</Label>
               <Input
                 id="w-rate"
                 type="number"
@@ -363,7 +371,7 @@ export function WorkersView({ currentUser }: { currentUser?: UserProfile | null 
             <thead className="bg-neutral-50 text-xs uppercase tracking-wide text-neutral-500">
               <tr>
                 <th className="px-4 py-2 text-left font-medium">Name</th>
-                <th className="px-4 py-2 text-right font-medium">Rate / hr</th>
+                <th className="px-4 py-2 text-right font-medium">Rate (₦/hr)</th>
                 <th className="px-4 py-2 text-left font-medium">Contact</th>
                 <th className="px-4 py-2 text-left font-medium">Payment</th>
                 <th className="px-4 py-2 text-center font-medium">Active</th>
@@ -377,7 +385,7 @@ export function WorkersView({ currentUser }: { currentUser?: UserProfile | null 
                     <td className="px-4 py-3 font-medium">{w.name}</td>
                     <td className="px-4 py-3 text-right">
                       <div className="flex flex-col items-end gap-0.5">
-                        <span className="tabular-nums">{fmtUsd(w.default_rate_usd)}</span>
+                        <span className="tabular-nums">{fxRate > 0 ? fmtNgn(w.default_rate_usd * fxRate) : fmtUsd(w.default_rate_usd)}</span>
                         {lastEditByWorker[w.id] && (
                           <span className="text-xs text-neutral-400">
                             ↻ {lastEditByWorker[w.id].changed_by_name ?? "Unknown"} · {new Date(lastEditByWorker[w.id].changed_at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}
@@ -428,9 +436,9 @@ export function WorkersView({ currentUser }: { currentUser?: UserProfile | null 
                           <div className="space-y-1.5">
                             {rateHistory.filter(r => r.worker_id === w.id).map(log => (
                               <div key={log.id} className="flex items-center gap-2 text-xs text-neutral-600">
-                                <span className="font-mono tabular-nums text-red-500">{fmtUsd(log.old_rate)}</span>
+                                <span className="font-mono tabular-nums text-red-500">{fxRate > 0 ? fmtNgn(log.old_rate * fxRate) : fmtUsd(log.old_rate)}</span>
                                 <span className="text-neutral-400">→</span>
-                                <span className="font-mono tabular-nums text-emerald-600">{fmtUsd(log.new_rate)}</span>
+                                <span className="font-mono tabular-nums text-emerald-600">{fxRate > 0 ? fmtNgn(log.new_rate * fxRate) : fmtUsd(log.new_rate)}</span>
                                 <span className="text-neutral-400">by</span>
                                 <span className="font-medium">{log.changed_by_name ?? "Unknown"}</span>
                                 <span className="ml-auto text-neutral-400">{new Date(log.changed_at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span>

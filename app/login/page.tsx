@@ -1,11 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
-import { Calculator, Lock, Mail } from "lucide-react";
+import { Lock, Mail } from "lucide-react";
 
 export default function LoginPage() {
-  const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -23,8 +21,7 @@ export default function LoginPage() {
       });
       if (res.ok) {
         const data = await res.json();
-        router.push(data.role === "worker" ? "/worker" : "/");
-        router.refresh();
+        window.location.href = data.role === "worker" ? "/worker" : "/";
       } else {
         const data = await res.json().catch(() => ({}));
         setError(data.error || "Invalid email or password");
@@ -39,14 +36,9 @@ export default function LoginPage() {
   return (
     <main className="flex min-h-screen items-center justify-center p-4">
       <div className="w-full max-w-sm rounded-xl border border-neutral-200 bg-white p-6 shadow-sm">
-        <div className="mb-6 flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-brand-600 text-white">
-            <Calculator className="h-5 w-5" />
-          </div>
-          <div>
-            <h1 className="text-base font-bold">FlagTech</h1>
-            <p className="text-xs text-neutral-500">Sign in to continue</p>
-          </div>
+        <div className="mb-6">
+          <h1 className="text-base font-bold">FlagTech</h1>
+          <p className="text-xs text-neutral-500">Sign in to continue</p>
         </div>
 
         <form onSubmit={submit} className="space-y-3">

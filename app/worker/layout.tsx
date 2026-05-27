@@ -1,6 +1,6 @@
 "use client";
 
-import { Calculator, LogOut } from "lucide-react";
+import { LogOut } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 
 async function signOut() {
@@ -16,12 +16,7 @@ export default function WorkerLayout({ children }: { children: React.ReactNode }
     <div className="min-h-screen bg-neutral-50 text-neutral-900">
       <header className="border-b border-neutral-200 bg-white px-4 py-3 shadow-sm">
         <div className="mx-auto flex max-w-3xl items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-600 text-white">
-              <Calculator className="h-4 w-4" />
-            </div>
-            <span className="text-sm font-semibold">FlagTech</span>
-          </div>
+          <span className="text-sm font-semibold">FlagTech</span>
           <div className="flex items-center gap-3">
             <span className="text-sm text-neutral-600">{name}</span>
             <button

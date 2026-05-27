@@ -45,8 +45,26 @@ export type TimeEntry = {
   worker_rate_override: number | null;
   client_rate_override: number | null;
   notes: string | null;
+  start_time: string | null;  // "HH:MM"
+  end_time: string | null;    // "HH:MM"
   created_at: string;
   updated_at: string;
+};
+
+export type WorkerAssignment = {
+  id: string;
+  worker_id: string;
+  client_id: string;
+  assigned_date: string;        // YYYY-MM-DD
+  hours_assigned: number;
+  assigned_by_id: string | null;
+  status: "pending" | "completed" | "cancelled";
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+  // Joined fields (present when fetched with worker/client info)
+  worker_name?: string;
+  client_name?: string;
 };
 
 export type FxRate = {
@@ -67,6 +85,7 @@ export type PayrollRow = {
   worker_wage_ngn: number;
   client_revenue_usd: number;
   margin_usd: number;
+  margin_ngn: number;
 };
 
 export type WeekSummary = {
@@ -75,6 +94,7 @@ export type WeekSummary = {
   totalWagesNgn: number;
   totalRevenueUsd: number;
   totalMarginUsd: number;
+  totalMarginNgn: number;
   perWorker: Array<{
     worker: Worker;
     hours: number;
@@ -87,5 +107,6 @@ export type WeekSummary = {
     revenueUsd: number;
     wagesPaidOutUsd: number;
     marginUsd: number;
+    marginNgn: number;
   }>;
 };

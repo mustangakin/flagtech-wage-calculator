@@ -270,17 +270,17 @@ export function PayrollView({
         const ownAdminRate = currentUserProfile?.admin_rate_usd;
         const showOwnRate = hideFinancials && ownAdminRate != null;
         const colClass = hideFinancials
-          ? showOwnRate ? "md:grid-cols-4" : "md:grid-cols-3"
+          ? showOwnRate ? "md:grid-cols-3" : "md:grid-cols-2"
           : "md:grid-cols-5";
         return (
           <div className={`grid grid-cols-2 gap-3 ${colClass}`}>
             <StatCard label="Total hours" value={fmtHours(summary.totalHours)} />
-            {!hideFinancials && <StatCard label="Revenue (USD)" value={fmtUsd(summary.totalRevenueUsd)} accent="green" />}
-            <StatCard label="Wages (USD)" value={fmtUsd(summary.totalWagesUsd)} accent="brand" />
             <StatCard label="Wages (NGN)" value={fmtNgn(summary.totalWagesNgn)} accent="brand" />
-            {!hideFinancials && <StatCard label="Margin (USD)" value={fmtUsd(summary.totalMarginUsd)} accent={summary.totalMarginUsd >= 0 ? "green" : "red"} />}
+            {!hideFinancials && <StatCard label="Revenue (USD)" value={fmtUsd(summary.totalRevenueUsd)} accent="green" />}
+            {!hideFinancials && <StatCard label="Wages (USD)" value={fmtUsd(summary.totalWagesUsd)} accent="brand" />}
+            {!hideFinancials && <StatCard label="Margin (NGN)" value={fxRate > 0 ? fmtNgn(summary.totalMarginNgn) : fmtUsd(summary.totalMarginUsd)} accent={summary.totalMarginUsd >= 0 ? "green" : "red"} />}
             {showOwnRate && (
-              <StatCard label="Your Rate" value={`${fmtUsd(ownAdminRate!)}/hr`} accent="brand" />
+              <StatCard label="Your Rate" value={`${fxRate > 0 ? fmtNgn(ownAdminRate! * fxRate) : fmtUsd(ownAdminRate!)}/hr`} accent="brand" />
             )}
           </div>
         );
@@ -296,7 +296,7 @@ export function PayrollView({
             <thead className="text-xs uppercase tracking-wide text-neutral-500">
               <tr>
                 <th className="px-2 py-2 text-left font-medium sm:px-4">Name</th>
-                <th className="px-2 py-2 text-right font-medium sm:px-4">Rate (USD/hr)</th>
+                <th className="px-2 py-2 text-right font-medium sm:px-4">Rate (₦/hr)</th>
                 <th className="px-2 py-2 text-right font-medium sm:px-4">Actions</th>
               </tr>
             </thead>
@@ -321,7 +321,7 @@ export function PayrollView({
                       />
                     ) : (
                       <span className="font-medium text-brand-700">
-                        {r.admin_rate_usd != null ? fmtUsd(r.admin_rate_usd) : "—"}
+                        {r.admin_rate_usd != null ? (fxRate > 0 ? fmtNgn(r.admin_rate_usd * fxRate) : fmtUsd(r.admin_rate_usd)) : "—"}
                       </span>
                     )}
                   </td>
@@ -417,7 +417,7 @@ export function PayrollView({
                     <option value="">Pick a worker…</option>
                     {activeWorkers.map((w) => (
                       <option key={w.id} value={w.id}>
-                        {w.name} ({fmtUsd(w.default_rate_usd)}/hr)
+                        {w.name} ({fxRate > 0 ? fmtNgn(w.default_rate_usd * fxRate) : fmtUsd(w.default_rate_usd)}/hr)
                       </option>
                     ))}
                   </Select>
@@ -580,8 +580,8 @@ export function PayrollView({
                     <th className="px-3 py-2 text-right font-medium">Hours</th>
                     <th className="px-3 py-2 text-right font-medium">Worker rate</th>
                     {!hideFinancials && <th className="px-3 py-2 text-right font-medium">Client rate</th>}
-                    <th className="px-3 py-2 text-right font-medium">Wage (USD)</th>
                     <th className="px-3 py-2 text-right font-medium">Wage (NGN)</th>
+                    {!hideFinancials && <th className="px-3 py-2 text-right font-medium">Wage (USD)</th>}
                     {!hideFinancials && <th className="px-3 py-2 text-right font-medium">Revenue</th>}
                     {!hideFinancials && <th className="px-3 py-2 text-right font-medium">Margin</th>}
                     <th className="px-3 py-2"></th>
@@ -637,11 +637,13 @@ export function PayrollView({
                         </td>
                       )}
                       <td className="px-3 py-2 text-right tabular-nums font-medium text-brand-700">
-                        {fmtUsd(r.worker_wage_usd)}
-                      </td>
-                      <td className="px-3 py-2 text-right tabular-nums text-neutral-600">
                         {fxRate > 0 ? fmtNgn(r.worker_wage_ngn) : "—"}
                       </td>
+                      {!hideFinancials && (
+                        <td className="px-3 py-2 text-right tabular-nums text-neutral-500">
+                          {fmtUsd(r.worker_wage_usd)}
+                        </td>
+                      )}
                       {!hideFinancials && (
                         <td className="px-3 py-2 text-right tabular-nums text-emerald-700">
                           {fmtUsd(r.client_revenue_usd)}
@@ -653,7 +655,8 @@ export function PayrollView({
                             r.margin_usd >= 0 ? "text-emerald-700" : "text-red-600"
                           }`}
                         >
-                          {fmtUsd(r.margin_usd)}
+                          {fxRate > 0 ? fmtNgn(r.margin_ngn) : fmtUsd(r.margin_usd)}
+                          <div className="text-xs font-normal text-neutral-400">{fmtUsd(r.margin_usd)}</div>
                         </td>
                       )}
                       <td className="px-3 py-2 text-right">
@@ -675,6 +678,7 @@ export function PayrollView({
                     const filteredWagesNgn = filteredRows.reduce((s, r) => s + r.worker_wage_ngn, 0);
                     const filteredRevenueUsd = filteredRows.reduce((s, r) => s + r.client_revenue_usd, 0);
                     const filteredMarginUsd = filteredRows.reduce((s, r) => s + r.margin_usd, 0);
+                    const filteredMarginNgn = filteredRows.reduce((s, r) => s + r.margin_ngn, 0);
                     return (
                       <tr>
                         <td className="px-3 py-2" colSpan={2}>
@@ -685,11 +689,13 @@ export function PayrollView({
                         </td>
                         <td className="px-3 py-2" colSpan={hideFinancials ? 1 : 2}></td>
                         <td className="px-3 py-2 text-right tabular-nums text-brand-700">
-                          {fmtUsd(filteredWagesUsd)}
-                        </td>
-                        <td className="px-3 py-2 text-right tabular-nums">
                           {fxRate > 0 ? fmtNgn(filteredWagesNgn) : "—"}
                         </td>
+                        {!hideFinancials && (
+                          <td className="px-3 py-2 text-right tabular-nums text-neutral-500">
+                            {fmtUsd(filteredWagesUsd)}
+                          </td>
+                        )}
                         {!hideFinancials && (
                           <td className="px-3 py-2 text-right tabular-nums text-emerald-700">
                             {fmtUsd(filteredRevenueUsd)}
@@ -701,7 +707,8 @@ export function PayrollView({
                               filteredMarginUsd >= 0 ? "text-emerald-700" : "text-red-600"
                             }`}
                           >
-                            {fmtUsd(filteredMarginUsd)}
+                            {fxRate > 0 ? fmtNgn(filteredMarginNgn) : fmtUsd(filteredMarginUsd)}
+                            <div className="text-xs font-normal text-neutral-400">{fmtUsd(filteredMarginUsd)}</div>
                           </td>
                         )}
                         <td></td>
@@ -725,8 +732,8 @@ export function PayrollView({
                     <tr>
                       <th className="px-4 py-2 text-left font-medium">Worker</th>
                       <th className="px-4 py-2 text-right font-medium">Hours</th>
-                      <th className="px-4 py-2 text-right font-medium">Wage (USD)</th>
                       <th className="px-4 py-2 text-right font-medium">Wage (NGN)</th>
+                      <th className="px-4 py-2 text-right font-medium">Wage (USD)</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-neutral-100">
@@ -737,10 +744,10 @@ export function PayrollView({
                           {fmtHours(p.hours)}
                         </td>
                         <td className="px-4 py-2 text-right tabular-nums font-medium text-brand-700">
-                          {fmtUsd(p.wagesUsd)}
-                        </td>
-                        <td className="px-4 py-2 text-right tabular-nums text-neutral-600">
                           {fxRate > 0 ? fmtNgn(p.wagesNgn) : "—"}
+                        </td>
+                        <td className="px-4 py-2 text-right tabular-nums text-neutral-500">
+                          {fmtUsd(p.wagesUsd)}
                         </td>
                       </tr>
                     ))}
@@ -759,7 +766,7 @@ export function PayrollView({
                         <th className="px-4 py-2 text-left font-medium">Client</th>
                         <th className="px-4 py-2 text-right font-medium">Hours</th>
                         <th className="px-4 py-2 text-right font-medium">Revenue</th>
-                        <th className="px-4 py-2 text-right font-medium">Margin</th>
+                        <th className="px-4 py-2 text-right font-medium">Margin (NGN)</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-neutral-100">
@@ -777,7 +784,8 @@ export function PayrollView({
                               p.marginUsd >= 0 ? "text-emerald-700" : "text-red-600"
                             }`}
                           >
-                            {fmtUsd(p.marginUsd)}
+                            {fxRate > 0 ? fmtNgn(p.marginNgn) : fmtUsd(p.marginUsd)}
+                            <div className="text-xs font-normal text-neutral-400">{fmtUsd(p.marginUsd)}</div>
                           </td>
                         </tr>
                       ))}

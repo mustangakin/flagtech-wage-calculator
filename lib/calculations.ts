@@ -42,6 +42,7 @@ export function buildPayrollRows(
     const revenue_usd = entry.hours * cRate;
     const margin_usd = revenue_usd - wage_usd;
     const wage_ngn = wage_usd * (fxRate || 0);
+    const margin_ngn = margin_usd * (fxRate || 0);
 
     rows.push({
       entry,
@@ -53,6 +54,7 @@ export function buildPayrollRows(
       worker_wage_ngn: wage_ngn,
       client_revenue_usd: revenue_usd,
       margin_usd,
+      margin_ngn,
     });
   }
   return rows;
@@ -73,6 +75,7 @@ export function summarizeWeek(rows: PayrollRow[]): WeekSummary {
   let totalWagesNgn = 0;
   let totalRevenueUsd = 0;
   let totalMarginUsd = 0;
+  let totalMarginNgn = 0;
 
   for (const r of rows) {
     totalHours += r.entry.hours;
@@ -80,6 +83,7 @@ export function summarizeWeek(rows: PayrollRow[]): WeekSummary {
     totalWagesNgn += r.worker_wage_ngn;
     totalRevenueUsd += r.client_revenue_usd;
     totalMarginUsd += r.margin_usd;
+    totalMarginNgn += r.margin_ngn;
 
     const wKey = r.worker.id;
     const wExisting = perWorkerMap.get(wKey);
@@ -103,6 +107,7 @@ export function summarizeWeek(rows: PayrollRow[]): WeekSummary {
       cExisting.revenueUsd += r.client_revenue_usd;
       cExisting.wagesPaidOutUsd += r.worker_wage_usd;
       cExisting.marginUsd += r.margin_usd;
+      cExisting.marginNgn += r.margin_ngn;
     } else {
       perClientMap.set(cKey, {
         client: r.client,
@@ -110,6 +115,7 @@ export function summarizeWeek(rows: PayrollRow[]): WeekSummary {
         revenueUsd: r.client_revenue_usd,
         wagesPaidOutUsd: r.worker_wage_usd,
         marginUsd: r.margin_usd,
+        marginNgn: r.margin_ngn,
       });
     }
   }
@@ -128,6 +134,7 @@ export function summarizeWeek(rows: PayrollRow[]): WeekSummary {
     totalWagesNgn,
     totalRevenueUsd,
     totalMarginUsd,
+    totalMarginNgn,
     perWorker,
     perClient,
   };
