@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
-import { getMonday } from "@/lib/utils";
+import { getWeekStart } from "@/lib/utils";
 
 async function getWorkerProfile() {
   const supabase = createSupabaseServerClient();
@@ -85,11 +85,11 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "hours or start_time + end_time are required" }, { status: 400 });
   }
 
-  const week_starting = getMonday(new Date(work_date + "T00:00:00"));
+  const week_starting = getWeekStart(new Date(work_date + "T00:00:00"));
 
   const { data: workerData } = await ctx.supabase
     .from("workers")
-    .select("default_rate_usd")
+    .select("default_rate_ngn")
     .eq("id", ctx.workerId)
     .single();
 
@@ -104,7 +104,7 @@ export async function POST(req: Request) {
       start_time: start_time || null,
       end_time: end_time || null,
       notes: notes?.trim() || null,
-      worker_rate_override: workerData?.default_rate_usd ?? null,
+      worker_rate_override: workerData?.default_rate_ngn ?? null,
     })
     .select("*")
     .single();

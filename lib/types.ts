@@ -7,7 +7,7 @@ export type UserProfile = {
   role: UserRole;
   worker_id: string | null;
   display_name: string | null;
-  admin_rate_usd: number | null;
+  admin_rate_ngn: number | null;
   created_at: string;
   updated_at: string;
 };
@@ -19,7 +19,7 @@ export type Worker = {
   phone: string | null;
   payment_method: string | null;
   bank_details: string | null;
-  default_rate_usd: number;
+  default_rate_ngn: number;
   active: boolean;
   notes: string | null;
   created_at: string;
@@ -39,11 +39,11 @@ export type TimeEntry = {
   id: string;
   worker_id: string;
   client_id: string;
-  week_starting: string;  // YYYY-MM-DD (Monday of the week)
+  week_starting: string;  // YYYY-MM-DD (Tuesday of the week)
   work_date: string;      // YYYY-MM-DD (the specific day worked)
   hours: number;
-  worker_rate_override: number | null;
-  client_rate_override: number | null;
+  worker_rate_override: number | null;  // NGN - overrides worker's default_rate_ngn
+  client_rate_override: number | null;  // USD - overrides client's default_client_rate_usd
   notes: string | null;
   start_time: string | null;  // "HH:MM"
   end_time: string | null;    // "HH:MM"
@@ -79,34 +79,30 @@ export type PayrollRow = {
   entry: TimeEntry;
   worker: Worker;
   client: Client;
-  worker_rate_usd: number;
-  client_rate_usd: number;
-  worker_wage_usd: number;
-  worker_wage_ngn: number;
-  client_revenue_usd: number;
-  margin_usd: number;
-  margin_ngn: number;
+  worker_rate_ngn: number;       // effective worker rate (NGN)
+  client_rate_usd: number;       // effective client rate (USD)
+  worker_wage_ngn: number;       // hours x worker_rate_ngn
+  client_revenue_usd: number;    // hours x client_rate_usd
+  client_revenue_ngn: number;    // client_revenue_usd x fxRate
+  margin_ngn: number;            // client_revenue_ngn - worker_wage_ngn
 };
 
 export type WeekSummary = {
   totalHours: number;
-  totalWagesUsd: number;
   totalWagesNgn: number;
   totalRevenueUsd: number;
-  totalMarginUsd: number;
+  totalRevenueNgn: number;
   totalMarginNgn: number;
   perWorker: Array<{
     worker: Worker;
     hours: number;
-    wagesUsd: number;
     wagesNgn: number;
   }>;
   perClient: Array<{
     client: Client;
     hours: number;
     revenueUsd: number;
-    wagesPaidOutUsd: number;
-    marginUsd: number;
+    revenueNgn: number;
     marginNgn: number;
   }>;
 };

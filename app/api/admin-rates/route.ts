@@ -21,7 +21,7 @@ export async function GET() {
   const supabase = createSupabaseServerClient();
   const { data, error } = await supabase
     .from("user_profiles")
-    .select("id, display_name, worker_id, admin_rate_usd")
+    .select("id, display_name, worker_id, admin_rate_ngn")
     .eq("role", "worker_admin")
     .order("created_at", { ascending: true });
 
@@ -35,7 +35,7 @@ export async function PATCH(req: Request) {
   if (!caller) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   const body = await req.json().catch(() => ({}));
-  const { id, admin_rate_usd } = body as { id?: string; admin_rate_usd?: number | null };
+  const { id, admin_rate_ngn } = body as { id?: string; admin_rate_ngn?: number | null };
 
   if (!id) return NextResponse.json({ error: "id is required" }, { status: 400 });
 
@@ -54,7 +54,7 @@ export async function PATCH(req: Request) {
 
   const { error } = await supabase
     .from("user_profiles")
-    .update({ admin_rate_usd: admin_rate_usd ?? null })
+    .update({ admin_rate_ngn: admin_rate_ngn ?? null })
     .eq("id", id);
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });

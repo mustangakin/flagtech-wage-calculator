@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
-import { getMonday } from "@/lib/utils";
+import { getWeekStart } from "@/lib/utils";
 
 function hoursFromTimes(startTime: string, endTime: string): number | null {
   const [sh, sm] = startTime.split(":").map(Number);
@@ -75,12 +75,12 @@ export async function POST(
   }
 
   const work_date: string = assignment.assigned_date;
-  const week_starting = getMonday(new Date(work_date + "T00:00:00"));
+  const week_starting = getWeekStart(new Date(work_date + "T00:00:00"));
 
-  // Get the worker's current rate for the entry
+  // Get the worker's current rate (NGN) for the entry snapshot
   const { data: workerData } = await supabase
     .from("workers")
-    .select("default_rate_usd")
+    .select("default_rate_ngn")
     .eq("id", profile.worker_id)
     .single();
 
@@ -93,7 +93,7 @@ export async function POST(
     hours,
     start_time: resolvedStartTime,
     end_time: resolvedEndTime,
-    worker_rate_override: workerData?.default_rate_usd ?? null,
+    worker_rate_override: workerData?.default_rate_ngn ?? null,
   };
 
   let { data: entryData, error: entryErr } = await supabase

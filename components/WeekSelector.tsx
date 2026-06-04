@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronLeft, ChevronRight, CalendarDays } from "lucide-react";
-import { getMonday, shiftWeek, weekLabel } from "@/lib/utils";
+import { getWeekStart, shiftWeek, weekLabel } from "@/lib/utils";
 import { Button } from "./ui/Button";
 
 export function WeekSelector({
@@ -23,7 +23,7 @@ export function WeekSelector({
       <Button variant="secondary" size="sm" onClick={() => onChange(shiftWeek(weekStarting, 1))}>
         <ChevronRight className="h-4 w-4" />
       </Button>
-      <Button variant="ghost" size="sm" onClick={() => onChange(getMonday())}>
+      <Button variant="ghost" size="sm" onClick={() => onChange(getWeekStart())}>
         This week
       </Button>
     </div>

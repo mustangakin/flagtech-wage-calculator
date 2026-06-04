@@ -13,7 +13,7 @@ create table if not exists workers (
   phone               text,
   payment_method      text,         -- e.g. "GTBank transfer", "OPay", "USDT"
   bank_details        text,         -- free-text: account name / number / bank
-  default_rate_usd    numeric(10,2) not null default 0,  -- what we pay per hour by default
+  default_rate_ngn    numeric(10,2) not null default 0,  -- what we pay per hour (NGN)
   active              boolean not null default true,
   notes               text,
   created_at          timestamptz not null default now()
@@ -38,15 +38,15 @@ create index if not exists idx_clients_active on clients(active);
 
 -- =========================================================
 -- TIME ENTRIES — hours a worker put in on a client during a specific week
--- One row per (worker, client, week_starting). Week starts on Monday.
+-- One row per (worker, client, week_starting). Week starts on Tuesday.
 -- =========================================================
 create table if not exists time_entries (
   id                      uuid primary key default gen_random_uuid(),
   worker_id               uuid not null references workers(id) on delete cascade,
   client_id               uuid not null references clients(id) on delete cascade,
-  week_starting           date not null,            -- always a Monday
+  week_starting           date not null,            -- always a Tuesday
   hours                   numeric(8,2) not null default 0,
-  worker_rate_override    numeric(10,2),            -- nullable; falls back to worker.default_rate_usd
+  worker_rate_override    numeric(10,2),            -- nullable (NGN); falls back to worker.default_rate_ngn
   client_rate_override    numeric(10,2),            -- nullable; falls back to client.default_client_rate_usd
   notes                   text,
   created_at              timestamptz not null default now(),
@@ -95,14 +95,14 @@ select
   w.name as worker_name,
   c.id   as client_id,
   c.name as client_name,
-  coalesce(te.worker_rate_override, w.default_rate_usd)            as worker_rate_usd,
+  coalesce(te.worker_rate_override, w.default_rate_ngn)            as worker_rate_ngn,
   coalesce(te.client_rate_override, c.default_client_rate_usd)     as client_rate_usd,
-  te.hours * coalesce(te.worker_rate_override, w.default_rate_usd) as worker_wage_usd,
+  te.hours * coalesce(te.worker_rate_override, w.default_rate_ngn) as worker_wage_ngn,
   te.hours * coalesce(te.client_rate_override, c.default_client_rate_usd) as client_revenue_usd,
   te.hours * (
     coalesce(te.client_rate_override, c.default_client_rate_usd)
-    - coalesce(te.worker_rate_override, w.default_rate_usd)
-  ) as margin_usd,
+    - coalesce(te.worker_rate_override, w.default_rate_ngn)
+  ) as margin_ngn,
   te.notes,
   te.created_at,
   te.updated_at
@@ -134,7 +134,7 @@ create table if not exists user_profiles (
   role           text not null check (role in ('super_admin', 'finance_admin', 'worker_admin', 'worker')),
   worker_id      uuid references workers(id) on delete set null,
   display_name   text,
-  admin_rate_usd numeric(10,2),
+  admin_rate_ngn numeric(10,2),
   created_at     timestamptz not null default now(),
   updated_at     timestamptz not null default now()
 );
@@ -149,10 +149,10 @@ create index if not exists idx_user_profiles_worker_id on user_profiles(worker_i
 -- UPDATE user_profiles SET role = 'finance_admin' WHERE role = 'admin';
 
 -- =========================================================
--- MIGRATION: add admin_rate_usd column to user_profiles
+-- MIGRATION: add admin_rate_ngn column to user_profiles
 -- Run this once on an existing database
 -- =========================================================
--- ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS admin_rate_usd numeric(10,2);
+-- ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS admin_rate_ngn numeric(10,2);
 
 -- =========================================================
 -- RLS POLICIES — allow all authenticated users full access

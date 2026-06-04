@@ -1,14 +1,14 @@
 import type { Client, PayrollRow, TimeEntry, WeekSummary, Worker } from "./types";
 
 /**
- * Resolve the effective worker rate for an entry, honoring overrides.
+ * Resolve the effective worker rate for an entry (NGN), honoring overrides.
  */
 export function effectiveWorkerRate(entry: TimeEntry, worker: Worker): number {
-  return entry.worker_rate_override ?? worker.default_rate_usd ?? 0;
+  return entry.worker_rate_override ?? worker.default_rate_ngn ?? 0;
 }
 
 /**
- * Resolve the effective client rate for an entry, honoring overrides.
+ * Resolve the effective client rate for an entry (USD), honoring overrides.
  */
 export function effectiveClientRate(entry: TimeEntry, client: Client): number {
   return entry.client_rate_override ?? client.default_client_rate_usd ?? 0;
@@ -16,8 +16,8 @@ export function effectiveClientRate(entry: TimeEntry, client: Client): number {
 
 /**
  * Turn raw time entries into computed payroll rows.
- * Skips entries whose worker or client we don't have (orphan rows).
- * adminRateOverrides: worker_id → admin_rate_usd; when present, overrides the normal worker rate for that worker.
+ * adminRateOverrides: worker_id -> admin_rate_ngn; overrides the normal worker rate.
+ * fxRate is used only for client revenue -> NGN conversion (client rates stay in USD).
  */
 export function buildPayrollRows(
   entries: TimeEntry[],
@@ -36,24 +36,22 @@ export function buildPayrollRows(
     if (!worker || !client) continue;
 
     const adminOverride = adminRateOverrides?.get(entry.worker_id);
-    const wRate = adminOverride ?? effectiveWorkerRate(entry, worker);
-    const cRate = effectiveClientRate(entry, client);
-    const wage_usd = entry.hours * wRate;
-    const revenue_usd = entry.hours * cRate;
-    const margin_usd = revenue_usd - wage_usd;
-    const wage_ngn = wage_usd * (fxRate || 0);
-    const margin_ngn = margin_usd * (fxRate || 0);
+    const wRate = adminOverride ?? effectiveWorkerRate(entry, worker); // NGN
+    const cRate = effectiveClientRate(entry, client);                   // USD
+    const worker_wage_ngn = entry.hours * wRate;
+    const client_revenue_usd = entry.hours * cRate;
+    const client_revenue_ngn = client_revenue_usd * (fxRate || 0);
+    const margin_ngn = client_revenue_ngn - worker_wage_ngn;
 
     rows.push({
       entry,
       worker,
       client,
-      worker_rate_usd: wRate,
+      worker_rate_ngn: wRate,
       client_rate_usd: cRate,
-      worker_wage_usd: wage_usd,
-      worker_wage_ngn: wage_ngn,
-      client_revenue_usd: revenue_usd,
-      margin_usd,
+      worker_wage_ngn,
+      client_revenue_usd,
+      client_revenue_ngn,
       margin_ngn,
     });
   }
@@ -61,41 +59,34 @@ export function buildPayrollRows(
 }
 
 /**
- * Aggregate payroll rows into a single weekly summary:
- *   - grand totals
- *   - per-worker totals
- *   - per-client totals
+ * Aggregate payroll rows into a single weekly summary.
  */
 export function summarizeWeek(rows: PayrollRow[]): WeekSummary {
   const perWorkerMap = new Map<string, WeekSummary["perWorker"][number]>();
   const perClientMap = new Map<string, WeekSummary["perClient"][number]>();
 
   let totalHours = 0;
-  let totalWagesUsd = 0;
   let totalWagesNgn = 0;
   let totalRevenueUsd = 0;
-  let totalMarginUsd = 0;
+  let totalRevenueNgn = 0;
   let totalMarginNgn = 0;
 
   for (const r of rows) {
     totalHours += r.entry.hours;
-    totalWagesUsd += r.worker_wage_usd;
     totalWagesNgn += r.worker_wage_ngn;
     totalRevenueUsd += r.client_revenue_usd;
-    totalMarginUsd += r.margin_usd;
+    totalRevenueNgn += r.client_revenue_ngn;
     totalMarginNgn += r.margin_ngn;
 
     const wKey = r.worker.id;
     const wExisting = perWorkerMap.get(wKey);
     if (wExisting) {
       wExisting.hours += r.entry.hours;
-      wExisting.wagesUsd += r.worker_wage_usd;
       wExisting.wagesNgn += r.worker_wage_ngn;
     } else {
       perWorkerMap.set(wKey, {
         worker: r.worker,
         hours: r.entry.hours,
-        wagesUsd: r.worker_wage_usd,
         wagesNgn: r.worker_wage_ngn,
       });
     }
@@ -105,22 +96,19 @@ export function summarizeWeek(rows: PayrollRow[]): WeekSummary {
     if (cExisting) {
       cExisting.hours += r.entry.hours;
       cExisting.revenueUsd += r.client_revenue_usd;
-      cExisting.wagesPaidOutUsd += r.worker_wage_usd;
-      cExisting.marginUsd += r.margin_usd;
+      cExisting.revenueNgn += r.client_revenue_ngn;
       cExisting.marginNgn += r.margin_ngn;
     } else {
       perClientMap.set(cKey, {
         client: r.client,
         hours: r.entry.hours,
         revenueUsd: r.client_revenue_usd,
-        wagesPaidOutUsd: r.worker_wage_usd,
-        marginUsd: r.margin_usd,
+        revenueNgn: r.client_revenue_ngn,
         marginNgn: r.margin_ngn,
       });
     }
   }
 
-  // Sort: workers alphabetical, clients alphabetical
   const perWorker = Array.from(perWorkerMap.values()).sort((a, b) =>
     a.worker.name.localeCompare(b.worker.name)
   );
@@ -130,10 +118,9 @@ export function summarizeWeek(rows: PayrollRow[]): WeekSummary {
 
   return {
     totalHours,
-    totalWagesUsd,
     totalWagesNgn,
     totalRevenueUsd,
-    totalMarginUsd,
+    totalRevenueNgn,
     totalMarginNgn,
     perWorker,
     perClient,

@@ -1,12 +1,12 @@
 import { format, startOfWeek, addWeeks, parseISO } from "date-fns";
 
 /**
- * Get the Monday of the week containing `date` (or today if not passed),
- * as a YYYY-MM-DD string.
+ * Get the Tuesday that starts the week containing `date` (or today if not passed),
+ * as a YYYY-MM-DD string. Weeks run Tuesday–Monday.
  */
-export function getMonday(date: Date = new Date()): string {
-  const monday = startOfWeek(date, { weekStartsOn: 1 }); // 1 = Monday
-  return format(monday, "yyyy-MM-dd");
+export function getWeekStart(date: Date = new Date()): string {
+  const tuesday = startOfWeek(date, { weekStartsOn: 2 }); // 2 = Tuesday
+  return format(tuesday, "yyyy-MM-dd");
 }
 
 /**
@@ -60,6 +60,10 @@ export function fmtHours(n: number | null | undefined): string {
   return `${parseFloat(n.toFixed(2))}h`;
 }
 
+
+export function fmtDate(dateStr: string): string {
+  return format(parseISO(dateStr), 'EEE, MMM d');
+}
 /**
  * Merge tailwind class strings — tiny inline version (no clsx dependency).
  */

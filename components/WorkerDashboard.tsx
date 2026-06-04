@@ -8,7 +8,7 @@ import { Card, StatCard } from "./ui/Card";
 import { Button } from "./ui/Button";
 import { Input, Label, Select } from "./ui/Input";
 import { WeekSelector } from "./WeekSelector";
-import { fmtHours, fmtNgn, fmtUsd, getMonday, weekLabel } from "@/lib/utils";
+import { fmtHours, fmtNgn, getWeekStart, weekLabel } from "@/lib/utils";
 import { format, parseISO } from "date-fns";
 
 function todayStr() {
@@ -39,7 +39,7 @@ function hoursFromTimes(startTime: string, endTime: string): number | null {
 
 export function WorkerDashboard() {
   const supabase = useMemo(() => createSupabaseBrowserClient(), []);
-  const [week, setWeek] = useState<string>(getMonday());
+  const [week, setWeek] = useState<string>(getWeekStart());
   const [worker, setWorker] = useState<Worker | null>(null);
   const [clients, setClients] = useState<Client[]>([]);
   const [entries, setEntries] = useState<TimeEntry[]>([]);
@@ -125,11 +125,9 @@ export function WorkerDashboard() {
       .catch(() => {});
   }, []);
 
-  const fxRate = fx?.ngn_per_usd ?? 0;
   const totalHours = entries.reduce((sum, e) => sum + Number(e.hours), 0);
-  const rate = worker?.default_rate_usd ?? 0;
-  const estWageUsd = totalHours * rate;
-  const estWageNgn = fxRate > 0 ? estWageUsd * fxRate : null;
+  const rate = worker?.default_rate_ngn ?? 0;
+  const estWageNgn = totalHours * rate;
 
   // Auto-calculate hours from start+end time in the log form
   const logHoursComputed = useMemo(() => {
@@ -323,14 +321,12 @@ export function WorkerDashboard() {
         <StatCard label="Hours this week" value={fmtHours(totalHours)} />
         <StatCard
           label="Est. wages this week (₦)"
-          value={estWageNgn !== null ? fmtNgn(estWageNgn) : "—"}
+          value={fmtNgn(estWageNgn)}
           accent="brand"
         />
       </div>
 
-      {fxRate === 0 ? (
-        <p className="text-xs text-neutral-400">NGN estimate unavailable — FX rate not set for this week.</p>
-      ) : null}
+
 
       {error ? (
         <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
@@ -652,7 +648,7 @@ export function WorkerDashboard() {
       )}
 
       <p className="text-xs text-neutral-400">
-        Estimated pay is based on your hourly rate ({fxRate > 0 ? fmtNgn(rate * fxRate) : fmtUsd(rate)}/hr). Final pay may differ if your admin adjusts rates.
+        Estimated pay is based on your hourly rate ({fmtNgn(rate)}/hr). Final pay may differ if your admin adjusts rates.
       </p>
     </div>
   );

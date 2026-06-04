@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Plus, Trash2, X, Receipt, AlertCircle, Search, Pencil, Check } from "lucide-react";
+import { addDays, format, parseISO } from "date-fns";
 import { createSupabaseBrowserClient } from "@/lib/supabase";
 import type { Client, FxRate, TimeEntry, UserProfile, Worker } from "@/lib/types";
 import { Button } from "./ui/Button";
@@ -9,14 +10,14 @@ import { Input, Label, Select } from "./ui/Input";
 import { Card, StatCard } from "./ui/Card";
 import { WeekSelector } from "./WeekSelector";
 import { FxRateInput } from "./FxRateInput";
-import { fmtHours, fmtNgn, fmtUsd, getMonday } from "@/lib/utils";
+import { fmtDate, fmtHours, fmtNgn, fmtUsd, getWeekStart } from "@/lib/utils";
 import { buildPayrollRows, summarizeWeek } from "@/lib/calculations";
 
 type AdminRateRow = {
   id: string;
   display_name: string | null;
   worker_id: string | null;
-  admin_rate_usd: number | null;
+  admin_rate_ngn: number | null;
 };
 
 export function PayrollView({
@@ -28,7 +29,7 @@ export function PayrollView({
 }) {
   const hideFinancials = role === "worker_admin";
   const supabase = useMemo(() => createSupabaseBrowserClient(), []);
-  const [week, setWeek] = useState<string>(getMonday());
+  const [week, setWeek] = useState<string>(getWeekStart());
   const [workers, setWorkers] = useState<Worker[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
   const [entries, setEntries] = useState<TimeEntry[]>([]);
@@ -47,6 +48,7 @@ export function PayrollView({
     worker_id: "",
     client_id: "",
     hours: "",
+    work_date: format(new Date(), "yyyy-MM-dd"),
     worker_rate_override: "",
     client_rate_override: "",
     notes: "",
@@ -89,19 +91,20 @@ export function PayrollView({
   }, [hideFinancials]);
 
   const fxRate = fx?.ngn_per_usd ?? 0;
+  const weekEnd = format(addDays(parseISO(week), 6), "yyyy-MM-dd");
 
   const adminRateMap = useMemo<Map<string, number> | undefined>(() => {
     if (!hideFinancials) {
       const map = new Map<string, number>();
       for (const r of adminRates) {
-        if (r.worker_id && r.admin_rate_usd != null) {
-          map.set(r.worker_id, r.admin_rate_usd);
+        if (r.worker_id && r.admin_rate_ngn != null) {
+          map.set(r.worker_id, r.admin_rate_ngn);
         }
       }
       return map.size > 0 ? map : undefined;
     }
     const ownWorkerId = currentUserProfile?.worker_id;
-    const ownAdminRate = currentUserProfile?.admin_rate_usd;
+    const ownAdminRate = currentUserProfile?.admin_rate_ngn;
     if (ownWorkerId && ownAdminRate != null) {
       return new Map([[ownWorkerId, ownAdminRate]]);
     }
@@ -115,8 +118,17 @@ export function PayrollView({
 
   const summary = useMemo(() => summarizeWeek(rows), [rows]);
 
+  const totalDisbursementNgn = useMemo(() => {
+    if (hideFinancials) return 0;
+    return adminRates.reduce((sum, r) => {
+      return sum + (r.admin_rate_ngn != null ? r.admin_rate_ngn * summary.totalHours : 0);
+    }, 0);
+  }, [adminRates, summary.totalHours, hideFinancials]);
+
   const [workerFilter, setWorkerFilter] = useState<string[]>([]); // empty = show all
   const [clientFilter, setClientFilter] = useState<string[]>([]); // empty = show all
+
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
 
   const filteredRows = useMemo(() => {
     return rows.filter(r => {
@@ -125,6 +137,13 @@ export function PayrollView({
       return true;
     });
   }, [rows, workerFilter, clientFilter]);
+
+  const sortedRows = useMemo(() => {
+    return [...filteredRows].sort((a, b) => {
+      const cmp = a.entry.work_date.localeCompare(b.entry.work_date);
+      return sortDir === "asc" ? cmp : -cmp;
+    });
+  }, [filteredRows, sortDir]);
 
   async function saveFxRate(newRate: number) {
     setSavingFx(true);
@@ -159,11 +178,11 @@ export function PayrollView({
       worker_id: newEntry.worker_id,
       client_id: newEntry.client_id,
       week_starting: week,
-      work_date: week,
+      work_date: newEntry.work_date || week,
       hours,
       worker_rate_override: newEntry.worker_rate_override
         ? parseFloat(newEntry.worker_rate_override)
-        : selectedWorker?.default_rate_usd ?? null,
+        : selectedWorker?.default_rate_ngn ?? null,
       client_rate_override: newEntry.client_rate_override
         ? parseFloat(newEntry.client_rate_override)
         : selectedClient?.default_client_rate_usd ?? null,
@@ -192,6 +211,7 @@ export function PayrollView({
       worker_id: "",
       client_id: "",
       hours: "",
+      work_date: format(new Date(), "yyyy-MM-dd"),
       worker_rate_override: "",
       client_rate_override: "",
       notes: "",
@@ -231,12 +251,12 @@ export function PayrollView({
     const res = await fetch("/api/admin-rates", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id, admin_rate_usd: rate }),
+      body: JSON.stringify({ id, admin_rate_ngn: rate }),
     });
     setSavingAdminRate(false);
     if (res.ok) {
       setAdminRates((prev) =>
-        prev.map((r) => (r.id === id ? { ...r, admin_rate_usd: rate } : r))
+        prev.map((r) => (r.id === id ? { ...r, admin_rate_ngn: rate } : r))
       );
       setEditingAdminRateId(null);
     } else {
@@ -267,7 +287,7 @@ export function PayrollView({
 
       {/* Summary cards */}
       {(() => {
-        const ownAdminRate = currentUserProfile?.admin_rate_usd;
+        const ownAdminRate = currentUserProfile?.admin_rate_ngn;
         const showOwnRate = hideFinancials && ownAdminRate != null;
         const colClass = hideFinancials
           ? showOwnRate ? "md:grid-cols-3" : "md:grid-cols-2"
@@ -277,10 +297,10 @@ export function PayrollView({
             <StatCard label="Total hours" value={fmtHours(summary.totalHours)} />
             <StatCard label="Wages (NGN)" value={fmtNgn(summary.totalWagesNgn)} accent="brand" />
             {!hideFinancials && <StatCard label="Revenue (USD)" value={fmtUsd(summary.totalRevenueUsd)} accent="green" />}
-            {!hideFinancials && <StatCard label="Wages (USD)" value={fmtUsd(summary.totalWagesUsd)} accent="brand" />}
-            {!hideFinancials && <StatCard label="Margin (NGN)" value={fxRate > 0 ? fmtNgn(summary.totalMarginNgn) : fmtUsd(summary.totalMarginUsd)} accent={summary.totalMarginUsd >= 0 ? "green" : "red"} />}
+            {!hideFinancials && <StatCard label="Margin (₦)" value={fxRate > 0 ? fmtNgn(summary.totalMarginNgn) : "—"} accent={summary.totalMarginNgn >= 0 ? "green" : "red"} />}
+            {!hideFinancials && totalDisbursementNgn > 0 && <StatCard label="Admin Disburse (₦)" value={fmtNgn(totalDisbursementNgn)} accent="brand" />}
             {showOwnRate && (
-              <StatCard label="Your Rate" value={`${fxRate > 0 ? fmtNgn(ownAdminRate! * fxRate) : fmtUsd(ownAdminRate!)}/hr`} accent="brand" />
+              <StatCard label="Your Rate" value={`${fmtNgn(ownAdminRate!)}/hr`} accent="brand" />
             )}
           </div>
         );
@@ -290,68 +310,92 @@ export function PayrollView({
       {!hideFinancials && adminRates.length > 0 && (
         <Card className="overflow-x-auto">
           <div className="border-b border-neutral-100 bg-neutral-50 px-4 py-2 text-sm font-semibold">
-            Worker Admin Rates
+            Worker Admin Disbursement
           </div>
           <table className="w-full text-sm">
             <thead className="text-xs uppercase tracking-wide text-neutral-500">
               <tr>
                 <th className="px-2 py-2 text-left font-medium sm:px-4">Name</th>
                 <th className="px-2 py-2 text-right font-medium sm:px-4">Rate (₦/hr)</th>
+                <th className="px-2 py-2 text-right font-medium sm:px-4">Total Hours</th>
+                <th className="px-2 py-2 text-right font-medium sm:px-4">Disbursement</th>
                 <th className="px-2 py-2 text-right font-medium sm:px-4">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-neutral-100">
-              {adminRates.map((r) => (
-                <tr key={r.id}>
-                  <td className="px-2 py-2 font-medium sm:px-4">{r.display_name ?? "Worker Admin"}</td>
-                  <td className="px-2 py-2 text-right tabular-nums sm:px-4">
-                    {editingAdminRateId === r.id ? (
-                      <Input
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        value={editingAdminRateValue}
-                        onChange={(e) => setEditingAdminRateValue(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") saveAdminRate(r.id);
-                          if (e.key === "Escape") setEditingAdminRateId(null);
-                        }}
-                        className="w-20 text-right sm:w-28"
-                        autoFocus
-                      />
-                    ) : (
-                      <span className="font-medium text-brand-700">
-                        {r.admin_rate_usd != null ? (fxRate > 0 ? fmtNgn(r.admin_rate_usd * fxRate) : fmtUsd(r.admin_rate_usd)) : "—"}
-                      </span>
-                    )}
-                  </td>
-                  <td className="px-2 py-2 text-right sm:px-4">
-                    {editingAdminRateId === r.id ? (
-                      <Button
-                        size="sm"
-                        onClick={() => saveAdminRate(r.id)}
-                        disabled={savingAdminRate}
-                      >
-                        <Check className="h-3.5 w-3.5" />
-                        {savingAdminRate ? "Saving…" : "Save"}
-                      </Button>
-                    ) : (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => {
-                          setEditingAdminRateId(r.id);
-                          setEditingAdminRateValue(r.admin_rate_usd?.toString() ?? "");
-                        }}
-                      >
-                        <Pencil className="h-3.5 w-3.5" />
-                        Set rate
-                      </Button>
-                    )}
-                  </td>
-                </tr>
-              ))}
+              {adminRates.map((r) => {
+                const disbursementNgn = r.admin_rate_ngn != null ? r.admin_rate_ngn * summary.totalHours : null;
+                return (
+                  <tr key={r.id}>
+                    <td className="px-2 py-2 font-medium sm:px-4">{r.display_name ?? "Worker Admin"}</td>
+                    <td className="px-2 py-2 text-right tabular-nums sm:px-4">
+                      {editingAdminRateId === r.id ? (
+                        <Input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          value={editingAdminRateValue}
+                          onChange={(e) => setEditingAdminRateValue(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") saveAdminRate(r.id);
+                            if (e.key === "Escape") setEditingAdminRateId(null);
+                          }}
+                          className="w-20 text-right sm:w-28"
+                          autoFocus
+                        />
+                      ) : (
+                        <span className="font-medium text-brand-700">
+                          {r.admin_rate_ngn != null ? fmtNgn(r.admin_rate_ngn) : "—"}
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-2 py-2 text-right tabular-nums sm:px-4">
+                      {fmtHours(summary.totalHours)}
+                    </td>
+                    <td className="px-2 py-2 text-right tabular-nums font-semibold sm:px-4">
+                      {disbursementNgn != null
+                        ? fmtNgn(disbursementNgn)
+                        : "—"}
+                    </td>
+                    <td className="px-2 py-2 text-right sm:px-4">
+                      {editingAdminRateId === r.id ? (
+                        <Button
+                          size="sm"
+                          onClick={() => saveAdminRate(r.id)}
+                          disabled={savingAdminRate}
+                        >
+                          <Check className="h-3.5 w-3.5" />
+                          {savingAdminRate ? "Saving…" : "Save"}
+                        </Button>
+                      ) : (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => {
+                            setEditingAdminRateId(r.id);
+                            setEditingAdminRateValue(r.admin_rate_ngn?.toString() ?? "");
+                          }}
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                          Set rate
+                        </Button>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
+            {adminRates.some(r => r.admin_rate_ngn != null) && (
+              <tfoot className="bg-neutral-50 text-xs font-semibold uppercase tracking-wide text-neutral-700">
+                <tr>
+                  <td className="px-2 py-2 sm:px-4" colSpan={3}>Total to disburse this week</td>
+                  <td className="px-2 py-2 text-right tabular-nums sm:px-4 text-brand-700">
+                    {fmtNgn(totalDisbursementNgn)}
+                  </td>
+                  <td></td>
+                </tr>
+              </tfoot>
+            )}
           </table>
         </Card>
       )}
@@ -417,7 +461,7 @@ export function PayrollView({
                     <option value="">Pick a worker…</option>
                     {activeWorkers.map((w) => (
                       <option key={w.id} value={w.id}>
-                        {w.name} ({fxRate > 0 ? fmtNgn(w.default_rate_usd * fxRate) : fmtUsd(w.default_rate_usd)}/hr)
+                        {w.name} ({fmtNgn(w.default_rate_ngn)}/hr)
                       </option>
                     ))}
                   </Select>
@@ -450,7 +494,18 @@ export function PayrollView({
                   />
                 </div>
                 <div>
-                  <Label htmlFor="ne-wr">Worker rate override (optional)</Label>
+                  <Label htmlFor="ne-date">Work date *</Label>
+                  <Input
+                    id="ne-date"
+                    type="date"
+                    min={week}
+                    max={weekEnd}
+                    value={newEntry.work_date}
+                    onChange={(e) => setNewEntry({ ...newEntry, work_date: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="ne-wr">Worker rate override (₦/hr, optional)</Label>
                   <Input
                     id="ne-wr"
                     type="number"
@@ -577,21 +632,31 @@ export function PayrollView({
                   <tr>
                     <th className="px-3 py-2 text-left font-medium">Worker</th>
                     <th className="px-3 py-2 text-left font-medium">Client</th>
+                    <th
+                      className="px-3 py-2 text-left font-medium cursor-pointer select-none hover:text-neutral-700"
+                      onClick={() => setSortDir(d => d === "asc" ? "desc" : "asc")}
+                      title="Click to toggle sort order"
+                    >
+                      Date {sortDir === "asc" ? "↑" : "↓"}
+                    </th>
                     <th className="px-3 py-2 text-right font-medium">Hours</th>
-                    <th className="px-3 py-2 text-right font-medium">Worker rate</th>
+                    <th className="px-3 py-2 text-right font-medium">Worker rate (₦/hr)</th>
                     {!hideFinancials && <th className="px-3 py-2 text-right font-medium">Client rate</th>}
                     <th className="px-3 py-2 text-right font-medium">Wage (NGN)</th>
-                    {!hideFinancials && <th className="px-3 py-2 text-right font-medium">Wage (USD)</th>}
+
                     {!hideFinancials && <th className="px-3 py-2 text-right font-medium">Revenue</th>}
                     {!hideFinancials && <th className="px-3 py-2 text-right font-medium">Margin</th>}
                     <th className="px-3 py-2"></th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-neutral-100">
-                  {filteredRows.map((r) => (
+                  {sortedRows.map((r) => (
                     <tr key={r.entry.id}>
                       <td className="px-3 py-2 font-medium">{r.worker.name}</td>
                       <td className="px-3 py-2 text-neutral-700">{r.client.name}</td>
+                      <td className="px-3 py-2 text-neutral-500 whitespace-nowrap">
+                        {fmtDate(r.entry.work_date)}
+                      </td>
                       <td className="px-3 py-2 text-right">
                         <input
                           type="number"
@@ -612,7 +677,7 @@ export function PayrollView({
                           step="0.01"
                           min="0"
                           className="w-20 rounded border border-neutral-200 px-2 py-1 text-right text-sm tabular-nums focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
-                          value={r.entry.worker_rate_override ?? r.worker.default_rate_usd}
+                          value={r.entry.worker_rate_override ?? r.worker.default_rate_ngn}
                           onChange={(e) => {
                             const v = parseFloat(e.target.value) || 0;
                             updateEntryLocal(r.entry.id, { worker_rate_override: v });
@@ -637,13 +702,8 @@ export function PayrollView({
                         </td>
                       )}
                       <td className="px-3 py-2 text-right tabular-nums font-medium text-brand-700">
-                        {fxRate > 0 ? fmtNgn(r.worker_wage_ngn) : "—"}
+                        {fmtNgn(r.worker_wage_ngn)}
                       </td>
-                      {!hideFinancials && (
-                        <td className="px-3 py-2 text-right tabular-nums text-neutral-500">
-                          {fmtUsd(r.worker_wage_usd)}
-                        </td>
-                      )}
                       {!hideFinancials && (
                         <td className="px-3 py-2 text-right tabular-nums text-emerald-700">
                           {fmtUsd(r.client_revenue_usd)}
@@ -652,11 +712,10 @@ export function PayrollView({
                       {!hideFinancials && (
                         <td
                           className={`px-3 py-2 text-right tabular-nums font-medium ${
-                            r.margin_usd >= 0 ? "text-emerald-700" : "text-red-600"
+                            r.margin_ngn >= 0 ? "text-emerald-700" : "text-red-600"
                           }`}
                         >
-                          {fxRate > 0 ? fmtNgn(r.margin_ngn) : fmtUsd(r.margin_usd)}
-                          <div className="text-xs font-normal text-neutral-400">{fmtUsd(r.margin_usd)}</div>
+                          {fxRate > 0 ? fmtNgn(r.margin_ngn) : "—"}
                         </td>
                       )}
                       <td className="px-3 py-2 text-right">
@@ -674,14 +733,12 @@ export function PayrollView({
                 <tfoot className="bg-neutral-50 text-xs font-semibold uppercase tracking-wide text-neutral-700">
                   {(() => {
                     const filteredHours = filteredRows.reduce((s, r) => s + r.entry.hours, 0);
-                    const filteredWagesUsd = filteredRows.reduce((s, r) => s + r.worker_wage_usd, 0);
                     const filteredWagesNgn = filteredRows.reduce((s, r) => s + r.worker_wage_ngn, 0);
                     const filteredRevenueUsd = filteredRows.reduce((s, r) => s + r.client_revenue_usd, 0);
-                    const filteredMarginUsd = filteredRows.reduce((s, r) => s + r.margin_usd, 0);
                     const filteredMarginNgn = filteredRows.reduce((s, r) => s + r.margin_ngn, 0);
                     return (
                       <tr>
-                        <td className="px-3 py-2" colSpan={2}>
+                        <td className="px-3 py-2" colSpan={3}>
                           Totals
                         </td>
                         <td className="px-3 py-2 text-right tabular-nums">
@@ -689,13 +746,9 @@ export function PayrollView({
                         </td>
                         <td className="px-3 py-2" colSpan={hideFinancials ? 1 : 2}></td>
                         <td className="px-3 py-2 text-right tabular-nums text-brand-700">
-                          {fxRate > 0 ? fmtNgn(filteredWagesNgn) : "—"}
+                          {fmtNgn(filteredWagesNgn)}
                         </td>
-                        {!hideFinancials && (
-                          <td className="px-3 py-2 text-right tabular-nums text-neutral-500">
-                            {fmtUsd(filteredWagesUsd)}
-                          </td>
-                        )}
+
                         {!hideFinancials && (
                           <td className="px-3 py-2 text-right tabular-nums text-emerald-700">
                             {fmtUsd(filteredRevenueUsd)}
@@ -704,11 +757,10 @@ export function PayrollView({
                         {!hideFinancials && (
                           <td
                             className={`px-3 py-2 text-right tabular-nums ${
-                              filteredMarginUsd >= 0 ? "text-emerald-700" : "text-red-600"
+                              filteredMarginNgn >= 0 ? "text-emerald-700" : "text-red-600"
                             }`}
                           >
-                            {fxRate > 0 ? fmtNgn(filteredMarginNgn) : fmtUsd(filteredMarginUsd)}
-                            <div className="text-xs font-normal text-neutral-400">{fmtUsd(filteredMarginUsd)}</div>
+                            {fxRate > 0 ? fmtNgn(filteredMarginNgn) : "—"}
                           </td>
                         )}
                         <td></td>
@@ -733,7 +785,7 @@ export function PayrollView({
                       <th className="px-4 py-2 text-left font-medium">Worker</th>
                       <th className="px-4 py-2 text-right font-medium">Hours</th>
                       <th className="px-4 py-2 text-right font-medium">Wage (NGN)</th>
-                      <th className="px-4 py-2 text-right font-medium">Wage (USD)</th>
+
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-neutral-100">
@@ -744,11 +796,9 @@ export function PayrollView({
                           {fmtHours(p.hours)}
                         </td>
                         <td className="px-4 py-2 text-right tabular-nums font-medium text-brand-700">
-                          {fxRate > 0 ? fmtNgn(p.wagesNgn) : "—"}
+                          {fmtNgn(p.wagesNgn)}
                         </td>
-                        <td className="px-4 py-2 text-right tabular-nums text-neutral-500">
-                          {fmtUsd(p.wagesUsd)}
-                        </td>
+
                       </tr>
                     ))}
                   </tbody>
@@ -781,11 +831,10 @@ export function PayrollView({
                           </td>
                           <td
                             className={`px-4 py-2 text-right tabular-nums font-medium ${
-                              p.marginUsd >= 0 ? "text-emerald-700" : "text-red-600"
+                              p.marginNgn >= 0 ? "text-emerald-700" : "text-red-600"
                             }`}
                           >
-                            {fxRate > 0 ? fmtNgn(p.marginNgn) : fmtUsd(p.marginUsd)}
-                            <div className="text-xs font-normal text-neutral-400">{fmtUsd(p.marginUsd)}</div>
+                            {fxRate > 0 ? fmtNgn(p.marginNgn) : "—"}
                           </td>
                         </tr>
                       ))}
