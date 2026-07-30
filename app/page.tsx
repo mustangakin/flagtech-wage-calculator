@@ -8,6 +8,7 @@ import { ClientsView } from "@/components/ClientsView";
 import { UsersView } from "@/components/UsersView";
 import { AssignmentsView } from "@/components/AssignmentsView";
 import { FloatingCalculator } from "@/components/FloatingCalculator";
+import { ChangePasswordForm } from "@/components/ChangePasswordForm";
 import { useAuth } from "@/lib/auth-context";
 import { cn } from "@/lib/utils";
 
@@ -68,6 +69,7 @@ export default function HomePage() {
               {roleBadge}
             </span>
           ) : null}
+          <ChangePasswordForm />
           <button
             onClick={signOut}
             className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-xs font-medium text-neutral-600 hover:bg-neutral-100"

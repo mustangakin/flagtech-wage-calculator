@@ -2,6 +2,7 @@
 
 import { LogOut } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
+import { ChangePasswordForm } from "@/components/ChangePasswordForm";
 
 async function signOut() {
   await fetch("/api/logout", { method: "POST" });
@@ -19,6 +20,7 @@ export default function WorkerLayout({ children }: { children: React.ReactNode }
           <span className="text-sm font-semibold">FlagTech</span>
           <div className="flex items-center gap-3">
             <span className="text-sm text-neutral-600">{name}</span>
+            <ChangePasswordForm />
             <button
               onClick={signOut}
               className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-xs font-medium text-neutral-600 hover:bg-neutral-100"
